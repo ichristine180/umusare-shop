@@ -23,9 +23,3 @@ export function previewUrl(m: Media | null | undefined) {
   return m.kind === "video"
     ? `${base("video")}/so_0,c_fill,w_800,h_800,f_jpg,q_auto/${m.id}.jpg` : `${base("image")}/c_fill,g_auto,w_800,h_800,q_auto,f_jpg/${m.id}`;
 }
-/** The whole photo, or the first moment of a video, as a JPG that WhatsApp accepts as a picture. */
-export function shareUrl(m: Media) {
-  if (m.id.startsWith("/")) return m.id;
-  return m.kind === "video"
-    ? `${base("video")}/so_0,c_limit,w_1080,h_1920,f_jpg,q_auto/${m.id}.jpg` : `${base("image")}/c_limit,w_1600,h_1600,q_auto,f_jpg/${m.id}`;
-}
