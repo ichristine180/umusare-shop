@@ -1,6 +1,5 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { after } from "next/server";
 import { guard, text } from "@/lib/guard";
 import { addReview, markPaid, markReceived, orderById } from "@/lib/orders";
 import { isTestPayment, paymentProvider } from "@/lib/payments";
@@ -20,7 +19,7 @@ export async function pay(id: string) {
     const { ref } = await paymentProvider().requestPayment(o, o.customer_phone);
     if (!isTestPayment()) return { ok: "Check your phone and enter your PIN." };
     await markPaid(o.id, { ref, amount: o.total });
-    after(() => sendAlert(o.id));
+    await sendAlert(o.id);
     revalidatePath(`/o/${id}`);
   });
 }

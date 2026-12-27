@@ -1,7 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { z } from "zod";
 import { loginEmail, renewSession, requireOwner, signIn } from "@/lib/auth";
 import { isOwnMedia, signUpload } from "@/lib/cloudinary";
@@ -56,7 +55,7 @@ export async function setPaid(number: number) {
   return guard(async () => {
     const { o } = await ownOrder(number);
     await markPaid(o.id, { ref: "Confirmed by owner", amount: o.total });
-    after(() => sendAlert(o.id));
+    await sendAlert(o.id);
     refresh();
   });
 }

@@ -1,0 +1,26 @@
+# Settings for Firebase App Hosting. Secrets live in Google Secret Manager, never here.
+runConfig:
+  cpu: 1
+  memoryMiB: 512
+  minInstances: 0
+  # Keeps a traffic spike from becoming a large bill.
+  maxInstances: 3
+
+env:
+  - variable: APP_URL
+    value: https://shop--umusare-shop.europe-west4.hosted.app
+  - variable: FIREBASE_PROJECT_ID
+    value: umusare-shop
+  # Not a secret. It only names the project; firestore.rules and Auth settings do the protecting.
+  - variable: FIREBASE_WEB_API_KEY
+    value: AIzaSyCWKB_DnK2QWOJZoqOjl72aHR3QbgcgASk
+  - variable: NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME
+    value: qshpqdgg
+  - variable: CLOUDINARY_API_KEY
+    value: "457286442582329"
+  - variable: CLOUDINARY_API_SECRET
+    secret: cloudinary-api-secret
+    availability: [RUNTIME]
+  # Pretend payments, for trying the app. Change before real customers order.
+  - variable: PAYMENT_PROVIDER
+    value: mock

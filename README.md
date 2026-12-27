@@ -27,6 +27,17 @@ Location needs `https`, except on `localhost`. Set `APP_URL` to the public addre
 
 `npm run seed-demo` creates a demo shop at `/s/demo` with sample clothes and orders (login 0780000001, password `demo-shop-1`). **Never run it in the real project**: that password is public.
 
+## Put it online
+
+The app runs on Firebase App Hosting, which needs the Blaze plan. `apphosting.yaml` holds the settings.
+
+1. In the Firebase console, open **App Hosting** and create a backend named `shop` in `europe-west4`, connected to this repository, branch `main`. Every push to `main` then goes live.
+2. Save the Cloudinary secret, and answer yes when asked to give the backend access:
+   `npx firebase-tools@16 apphosting:secrets:set cloudinary-api-secret --project umusare-shop`
+3. If the address differs from `APP_URL` in `apphosting.yaml`, change it there and push.
+
+No Firebase key is needed: the backend signs in to the database by itself.
+
 ## WhatsApp alerts
 
 The owner gets a message for every paid order. Alerts are saved with the order and retried if they fail.
