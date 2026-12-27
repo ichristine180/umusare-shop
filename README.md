@@ -33,8 +33,7 @@ The app runs on Firebase App Hosting in the project `abatozadb`. The database an
 
 1. In the hosting project, open **App Hosting** and create a backend named `shop` in `europe-west4`, connected to this repository, branch `main`. Every push to `main` then goes live.
 2. Let the hosting use the database. In `umusare-shop`, open [IAM](https://console.cloud.google.com/iam-admin/iam?project=umusare-shop) and give `firebase-app-hosting-compute@abatozadb.iam.gserviceaccount.com` the roles **Cloud Datastore User** and **Firebase Authentication Admin**. No key file is needed.
-3. In `abatozadb`, save the Cloudinary API secret in Secret Manager as `cloudinary-api-secret`, and give the backend access to it:
-   `npx firebase-tools@16 apphosting:secrets:grantaccess cloudinary-api-secret --backend shop --location europe-west4 --project abatozadb`
+3. In `abatozadb`, open **App Hosting > shop > Settings > Environment** and add a secret with the key `CLOUDINARY_API_SECRET`. Photo uploads fail until it is there. The other settings are in `apphosting.yaml`.
 4. If the address differs from `APP_URL` in `apphosting.yaml`, change it there and push.
 
 ## WhatsApp alerts

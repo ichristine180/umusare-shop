@@ -19,9 +19,7 @@ env:
     value: qshpqdgg
   - variable: CLOUDINARY_API_KEY
     value: "457286442582329"
-  - variable: CLOUDINARY_API_SECRET
-    secret: cloudinary-api-secret
-    availability: [RUNTIME]
+  # CLOUDINARY_API_SECRET is set in the Firebase console: App Hosting > shop > Settings > Environment.
   # Pretend payments, for trying the app. Change before real customers order.
   - variable: PAYMENT_PROVIDER
     value: mock
