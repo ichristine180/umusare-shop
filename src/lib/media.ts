@@ -10,7 +10,7 @@ export function thumbUrl(m: Media | null | undefined) {
   if (!m) return null;
   if (m.id.startsWith("/")) return m.id;
   return m.kind === "video"
-    ? `${base("video")}/so_0,c_fill,g_auto,w_480,h_600,q_auto/${m.id}.jpg`
+    ? `${base("video")}/so_0,c_fill,w_480,h_600,f_jpg,q_auto/${m.id}.jpg`
     : `${base("image")}/c_fill,g_auto,w_480,h_600,q_auto,f_auto/${m.id}`;
 }
 export function fullUrl(m: Media) {
@@ -21,5 +21,5 @@ export function fullUrl(m: Media) {
 export function previewUrl(m: Media | null | undefined) {
   if (!m || m.id.startsWith("/")) return m?.id;
   return m.kind === "video"
-    ? `${base("video")}/so_0,c_fill,w_800,h_800,q_auto/${m.id}.jpg` : `${base("image")}/c_fill,g_auto,w_800,h_800,q_auto,f_jpg/${m.id}`;
+    ? `${base("video")}/so_0,c_fill,w_800,h_800,f_jpg,q_auto/${m.id}.jpg` : `${base("image")}/c_fill,g_auto,w_800,h_800,q_auto,f_jpg/${m.id}`;
 }
