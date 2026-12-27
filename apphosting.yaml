@@ -15,13 +15,6 @@ env:
   # Not a secret. It only names the project; firestore.rules and Auth settings do the protecting.
   - variable: FIREBASE_WEB_API_KEY
     value: AIzaSyCWKB_DnK2QWOJZoqOjl72aHR3QbgcgASk
-  # The server key of umusare-shop. Both are saved as secrets in the hosting project.
-  - variable: FIREBASE_CLIENT_EMAIL
-    secret: firebase-client-email
-    availability: [RUNTIME]
-  - variable: FIREBASE_PRIVATE_KEY
-    secret: firebase-private-key
-    availability: [RUNTIME]
   - variable: NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME
     value: qshpqdgg
   - variable: CLOUDINARY_API_KEY

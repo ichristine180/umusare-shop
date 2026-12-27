@@ -32,17 +32,10 @@ Location needs `https`, except on `localhost`. Set `APP_URL` to the public addre
 The app runs on Firebase App Hosting in the project `abatozadb`. The database and logins stay in `umusare-shop`, and only the **hosting project** needs the Blaze plan. `apphosting.yaml` holds the settings.
 
 1. In the hosting project, open **App Hosting** and create a backend named `shop` in `europe-west4`, connected to this repository, branch `main`. Every push to `main` then goes live.
-2. Save three secrets in the hosting project, and answer yes when asked to give the backend access. The values of the first two are `client_email` and `private_key` in the key file from `umusare-shop` (Project settings > Service accounts):
-
-   ```
-   npx firebase-tools@16 apphosting:secrets:set firebase-client-email --project abatozadb
-   npx firebase-tools@16 apphosting:secrets:set firebase-private-key --project abatozadb
-   npx firebase-tools@16 apphosting:secrets:set cloudinary-api-secret --project abatozadb
-   ```
-
-3. Put the app's address in `APP_URL` in `apphosting.yaml` and push.
-
-The key opens the whole database. Keep it only in those secrets, never in the repository.
+2. Let the hosting use the database. In `umusare-shop`, open [IAM](https://console.cloud.google.com/iam-admin/iam?project=umusare-shop) and give `firebase-app-hosting-compute@abatozadb.iam.gserviceaccount.com` the roles **Cloud Datastore User** and **Firebase Authentication Admin**. No key file is needed.
+3. In `abatozadb`, save the Cloudinary API secret in Secret Manager as `cloudinary-api-secret`, and give the backend access to it:
+   `npx firebase-tools@16 apphosting:secrets:grantaccess cloudinary-api-secret --backend shop --location europe-west4 --project abatozadb`
+4. If the address differs from `APP_URL` in `apphosting.yaml`, change it there and push.
 
 ## WhatsApp alerts
 
