@@ -4,11 +4,12 @@ import { Back } from "@/components/ui";
 import { getShop } from "@/lib/firebase";
 import { rwf } from "@/lib/format";
 import { fullUrl, previewUrl, thumbUrl } from "@/lib/media";
+import { isPicks } from "@/lib/picks";
 import { getProduct } from "@/lib/products";
 import { ChooseForm } from "./choose-form";
 
-type Props = { params: Promise<{ slug: string; id: string }> };
-async function load({ params }: Props) {
+type Props = { params: Promise<{ slug: string; id: string }>; searchParams: Promise<{ from?: string | string[] }> };
+async function load({ params }: Pick<Props, "params">) {
   const { slug, id } = await params;
   const shop = await getShop(slug);
   const p = shop && (await getProduct(shop.id, id));
@@ -28,9 +29,11 @@ export default async function ProductPage(props: Props) {
   const r = await load(props);
   if (!r) notFound();
   const { shop, p } = r;
+  const { from } = await props.searchParams;
   return (
     <>
-      <Back href={`/s/${shop.id}`}>All clothes</Back>
+      {typeof from === "string" && isPicks(from)
+        ? <Back href={`/s/${shop.id}/items/${from}`}>Chosen clothes</Back> : <Back href={`/s/${shop.id}`}>All clothes</Back>}
       <div className="grid gap-6 md:grid-cols-2 md:gap-10">
         <div className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 md:mx-0 md:px-0" tabIndex={0} aria-label="Photos and video">
           {p.media.map((m, i) => (

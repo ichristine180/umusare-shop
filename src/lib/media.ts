@@ -23,3 +23,23 @@ export function previewUrl(m: Media | null | undefined) {
   return m.kind === "video"
     ? `${base("video")}/so_0,c_fill,w_800,h_800,f_jpg,q_auto/${m.id}.jpg` : `${base("image")}/c_fill,g_auto,w_800,h_800,q_auto,f_jpg/${m.id}`;
 }
+
+/** One JPG that joins the first pictures (up to four), for the WhatsApp preview of several items. */
+export function collageUrl(media: Media[]) {
+  const pics = media.filter((m) => !m.id.startsWith("/")).slice(0, 4);
+  if (pics.length < 2) return previewUrl(pics[0] ?? media[0]);
+  // Each place is x, y, width, height on an 800 by 800 picture, with white lines between.
+  const places = pics.length === 2 ? [[0, 0, 396, 800], [404, 0, 396, 800]]
+    : pics.length === 3 ? [[0, 0, 396, 800], [404, 0, 396, 396], [404, 404, 396, 396]]
+      : [[0, 0, 396, 396], [404, 0, 396, 396], [0, 404, 396, 396], [404, 404, 396, 396]];
+  // Cloudinary leaves a video out when it is laid on a photo, so its first moment is laid on as a picture instead.
+  const layer = (m: Media) => m.kind === "image" ? m.id.replaceAll("/", ":")
+    : `fetch:${btoa(`${base("video")}/so_0/${m.id}.jpg`).replaceAll("+", "-").replaceAll("/", "_")}`;
+  const size = (i: number) => `w_${places[i][2]},h_${places[i][3]}`;
+  const [first, ...rest] = pics;
+  return [
+    base(first.kind), `${first.kind === "video" ? "so_0,c_fill" : "c_fill,g_auto"},${size(0)}`, "c_lpad,g_north_west,w_800,h_800,b_white",
+    ...rest.map((m, i) => `l_${layer(m)},c_fill,g_auto,${size(i + 1)}/fl_layer_apply,g_north_west,x_${places[i + 1][0]},y_${places[i + 1][1]}`),
+    "f_jpg,q_auto", first.kind === "video" ? `${first.id}.jpg` : first.id,
+  ].join("/");
+}

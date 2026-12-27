@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { chromium, devices, type Page } from "playwright-core";
 import { createOwner } from "../scripts/create-owner";
+import { saveProduct } from "../src/lib/products";
 
 const URL_ = process.env.E2E_URL || "http://localhost:3100";
 const SHOTS = "tests/shots";
@@ -86,6 +87,36 @@ async function main() {
   assert.equal(await owner.getByRole("button", { name: /share/i }).count(), 1);
   await owner.getByRole("button", { name: "Share on WhatsApp", exact: true }).waitFor();
   step("owner adds an item with a photo, sizes and a colour");
+
+  const more = (name: string, price: number, qty: number) => saveProduct(id, null, { name, description: "", price,
+    media: [{ kind: "image", id: `shops/${id}/${name.replace(" ", "")}` }], variants: [{ size: "M", colour: "", qty, was: 0 }] });
+  await more("Linen shirt", 12000, 2); await more("Long skirt", 15000, 4); await more("Old coat", 30000, 0);
+  await owner.goto(`${URL_}/dashboard/products`);
+  assert.equal(await owner.getByRole("checkbox").count(), 3, "sold out clothes cannot be ticked");
+  await owner.getByRole("checkbox", { name: "Share Wrap dress" }).check();
+  await owner.getByRole("checkbox", { name: "Share Linen shirt" }).check();
+  await owner.getByText("2 ticked").waitFor();
+  await shot(owner, "tick-clothes");
+  await owner.evaluate(`Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { window.shared = d; } })`);
+  await tap(owner, "Share on WhatsApp");
+  const shared = await owner.evaluate("window.shared") as { text: string; url: string };
+  assert.match(shared.text, /Wrap dress, 18,000 RWF/); assert.match(shared.text, /Linen shirt, 12,000 RWF/);
+  assert.match(shared.url, /\/items\/\w{6}-\w{6}$/);
+  const guest = await newPhone("guest");
+  await guest.goto(shared.url);
+  await guest.getByRole("heading", { name: "Chosen for you" }).waitFor();
+  assert.equal(await guest.locator("main li").count(), 2);
+  assert.equal(await guest.getByText("Long skirt").count(), 0);
+  assert.match((await guest.locator('meta[property="og:image"]').getAttribute("content"))!, /\/l_umusare-shop:.*fl_layer_apply/);
+  assert.equal(await guest.locator('meta[property="og:title"]').getAttribute("content"), "2 items from Test Boutique");
+  await shot(guest, "chosen");
+  await guest.getByRole("link", { name: /Linen shirt/ }).click();
+  await guest.getByRole("link", { name: "Chosen clothes" }).click();
+  await guest.getByRole("heading", { name: "Chosen for you" }).waitFor();
+  await guest.goto(`${URL_}/s/${id}/items/zzzzzz`);
+  await guest.getByText("These clothes are no longer in the shop").waitFor();
+  await guest.context().close();
+  step("owner ticks two clothes, one link opens just those two");
 
   await owner.goto(`${URL_}/dashboard/riders`);
   await owner.getByLabel("Name", { exact: true }).fill("Eric");
