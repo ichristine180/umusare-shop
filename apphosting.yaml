@@ -7,9 +7,8 @@ runConfig:
   maxInstances: 3
 
 env:
-  # Replace HOSTING-PROJECT with the id of the project this is deployed in.
   - variable: APP_URL
-    value: https://shop--HOSTING-PROJECT.europe-west4.hosted.app
+    value: https://shop--abatozadb.europe-west4.hosted.app
   # The database and logins stay in umusare-shop, whichever project hosts the app.
   - variable: FIREBASE_PROJECT_ID
     value: umusare-shop
