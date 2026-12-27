@@ -10,17 +10,17 @@ export function RegisterSW() {
 }
 
 /** Opens the phone's share sheet (WhatsApp status included), or WhatsApp itself when there is none. */
-export function ShareButton({ url, text, label = "Share on WhatsApp", className = "btn-line w-full", onShare }: {
-  url: string; text: string; label?: string; className?: string; onShare?: () => void;
+export function ShareButton({ url, text, label = "Share on WhatsApp", className = "btn-line w-full", onShared }: {
+  url: string; text: string; label?: string; className?: string; onShared?: () => void;
 }) {
   return (
     <button type="button" className={className} onClick={async () => {
-      onShare?.();
       if (navigator.share) {
-        try { await navigator.share({ text, url }); return; }
-        catch (e) { if ((e as Error).name === "AbortError") return; }
+        try { await navigator.share({ text, url }); onShared?.(); return; }
+        catch (e) { if (["AbortError", "InvalidStateError"].includes((e as Error).name)) return; } // closed, or already open
       }
       window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, "_blank", "noopener");
+      onShared?.();
     }}>{label}</button>
   );
 }

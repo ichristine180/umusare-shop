@@ -97,13 +97,29 @@ async function main() {
   await owner.getByRole("checkbox", { name: "Share Linen shirt" }).check();
   await owner.getByText("2 ticked").waitFor();
   await shot(owner, "tick-clothes");
-  await owner.evaluate(`Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { window.shared = d; } })`);
-  await tap(owner, "Share on WhatsApp");
-  const shared = await owner.evaluate("window.shared") as { text: string; url: string };
-  assert.match(shared.text, /Wrap dress, 18,000 RWF/); assert.match(shared.text, /Linen shirt, 12,000 RWF/);
-  assert.match(shared.url, /\/items\/\w{6}-\w{6}$/);
+  await owner.evaluate(`window.shared = []; Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => {
+    if (window.closed_) throw new DOMException("closed", "AbortError"); window.shared.push(d); } })`);
+  await owner.evaluate("window.closed_ = true");
+  await tap(owner, "Share on WhatsApp (1 of 2)");
+  await owner.evaluate("window.closed_ = false");
+  await tap(owner, "Share on WhatsApp (1 of 2)"); // closing the share sheet does not skip an item
+  await owner.getByText("1 of 2 shared.").waitFor();
+  await shot(owner, "share-next");
+  const shared = await owner.evaluate("window.shared") as { text: string; url: string }[];
+  await owner.reload(); // the phone closed the page while WhatsApp was open
+  await owner.getByText("1 of 2 shared.").waitFor();
+  await owner.evaluate(`window.shared = []; Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => { window.shared.push(d); } })`);
+  await tap(owner, "Share next (2 of 2)");
+  await owner.getByText("2 of 2 shared.").waitFor();
+  shared.push(...await owner.evaluate("window.shared") as typeof shared);
+  assert.deepEqual(shared.map((s) => s.text), ["Linen shirt, 12,000 RWF. Order here:", "Wrap dress, 18,000 RWF. Order here:"]);
+  assert.ok(shared.every((s) => /\/p\/\w{20}$/.test(s.url)) && shared[0].url !== shared[1].url);
+  await tap(owner, "Finish");
+  assert.equal(await owner.getByRole("checkbox", { checked: true }).count(), 0);
+  step("owner ticks two clothes and shares them one after another, each with its own link");
+  const codes = shared.map((s) => s.url.split("/p/")[1].slice(0, 6)).join("-");
   const guest = await newPhone("guest");
-  await guest.goto(shared.url);
+  await guest.goto(`${URL_}/s/${id}/items/${codes}`);
   await guest.getByRole("heading", { name: "Chosen for you" }).waitFor();
   assert.equal(await guest.locator("main li").count(), 2);
   assert.equal(await guest.getByText("Long skirt").count(), 0);
@@ -116,7 +132,7 @@ async function main() {
   await guest.goto(`${URL_}/s/${id}/items/zzzzzz`);
   await guest.getByText("These clothes are no longer in the shop").waitFor();
   await guest.context().close();
-  step("owner ticks two clothes, one link opens just those two");
+  step("a link to several clothes, shared earlier, still opens just those");
 
   await owner.goto(`${URL_}/dashboard/riders`);
   await owner.getByLabel("Name", { exact: true }).fill("Eric");

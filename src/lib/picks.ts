@@ -1,9 +1,9 @@
-/** A link to several chosen items holds the first characters of each id, so it stays short enough for a message. */
-export const MAX_PICKS = 30;
+/**
+ * A link to several chosen items holds the first characters of each id. The app no longer makes these links, because
+ * WhatsApp posts one as a single status, but links already shared must keep opening.
+ */
+const MAX_PICKS = 30;
 const code = (id: string) => id.slice(0, 6);
-
-export const picksPath = (shopId: string, ids: string[]) =>
-  ids.length === 1 ? `/s/${shopId}/p/${ids[0]}` : `/s/${shopId}/items/${ids.slice(0, MAX_PICKS).map(code).join("-")}`;
 
 export const isPicks = (codes: string) => /^\w{1,6}(-\w{1,6})*$/.test(codes) && codes.length <= MAX_PICKS * 7;
 
