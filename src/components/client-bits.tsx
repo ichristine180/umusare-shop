@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export function RegisterSW() {
   useEffect(() => {
@@ -21,6 +21,47 @@ export function ShareButton({ url, text, label = "Share on WhatsApp", className 
       }
       window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, "_blank", "noopener");
     }}>{label}</button>
+  );
+}
+
+/**
+ * Shares an item's photo. WhatsApp decides what to do with words sent beside a photo, and on iPhones they can
+ * push the photo out, so there the photo goes alone. The words and link are copied too, ready to paste.
+ */
+export function SharePhoto({ photo, name, text, url, className = "btn-line w-full" }: {
+  photo: string; name: string; text: string; url: string; className?: string;
+}) {
+  const file = useRef<Promise<File | null>>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const load = useCallback(() => file.current ??= fetch(photo).then(async (r) => {
+    if (!r.ok) throw new Error(`Photo answered ${r.status}`);
+    const b = await r.blob();
+    return new File([b], `${name.replace(/[^\p{L}\p{N}]+/gu, "-") || "photo"}.${b.type === "image/webp" ? "webp" : "jpg"}`, { type: b.type });
+  }).catch(() => { file.current = null; return null; }), [photo, name]);
+  // Phones only open the share sheet right after a tap, so the photo has to be here already.
+  useEffect(() => { void load(); }, [load]);
+
+  async function share() {
+    setBusy(true); setNote("");
+    const words = `${text} ${url}`;
+    const copied = await navigator.clipboard?.writeText(words).then(() => true, () => false) ?? false;
+    const f = await load();
+    setBusy(false);
+    if (!f) return setNote("The photo did not load. Check your internet and tap again.");
+    const iPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    const data: ShareData = iPhone ? { files: [f] } : { files: [f], text: words };
+    if (!navigator.canShare?.(data)) return setNote("This browser can't share photos. Use \"Share the link only\".");
+    if (copied) setNote("The price and link are copied. If they are missing in WhatsApp, paste them as the caption.");
+    try { await navigator.share(data); }
+    catch (e) { if ((e as Error).name !== "AbortError") setNote("The photo is ready. Tap the button again."); }
+  }
+  return (
+    <div>
+      <button type="button" className={className} disabled={busy} onClick={share}>{busy ? "Getting the photo…" : "Share photo on WhatsApp"}</button>
+      <p className="hint" aria-live="polite">{note || "The price and link are copied, so you can paste them as the caption."}</p>
+      <ShareButton url={url} text={text} label="Share the link only" className="min-h-11 w-full text-soft underline" />
+    </div>
   );
 }
 

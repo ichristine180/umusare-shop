@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ShareButton } from "@/components/client-bits";
+import { ShareButton, SharePhoto } from "@/components/client-bits";
 import { Empty, Thumb } from "@/components/ui";
 import { requireOwner } from "@/lib/auth";
 import { rwf } from "@/lib/format";
+import { shareUrl } from "@/lib/media";
 import { getProduct, listProducts } from "@/lib/products";
 
 export default async function Products({ searchParams }: { searchParams: Promise<{ added?: string }> }) {
@@ -18,7 +19,9 @@ export default async function Products({ searchParams }: { searchParams: Promise
         <div className="mt-4 rounded-lg bg-good-soft p-4">
           <h2>{added.name} is in your shop</h2>
           <p className="mb-3">Post it on your status so people can order it.</p>
-          <ShareButton url={`${base}/${added.id}`} text={`${added.name}, ${rwf(added.price)}. Order here:`} className="btn-main w-full" />
+          {added.media[0]
+            ? <SharePhoto photo={shareUrl(added.media[0])} name={added.name} url={`${base}/${added.id}`} text={`${added.name}, ${rwf(added.price)}. Order here:`} className="btn-main w-full" />
+            : <ShareButton url={`${base}/${added.id}`} text={`${added.name}, ${rwf(added.price)}. Order here:`} className="btn-main w-full" />}
         </div>
       )}
       {!products.length && <div className="mt-5"><Empty title="No clothes yet"><p>Add a photo, a price and sizes. It takes about a minute.</p></Empty></div>}

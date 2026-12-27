@@ -27,7 +27,7 @@ async function main() {
       const folder = body.match(/name="folder"\r\n\r\n([^\r]+)/)![1];
       await r.fulfill({ json: { public_id: `${folder}/pic1` } });
     });
-    await ctx.route("https://res.cloudinary.com/**", (r) => r.fulfill({ path: "public/demo/wrap.webp", contentType: "image/webp" }));
+    await ctx.route("https://res.cloudinary.com/**", (r) => r.fulfill({ path: "public/demo/wrap.webp", contentType: "image/webp", headers: { "access-control-allow-origin": "*" } }));
     await ctx.route("https://tile.openstreetmap.org/**", (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><path fill="#e9edf1" stroke="#fff" stroke-width="6" d="M0 0h256v256H0z"/></svg>' }));
     const page = await ctx.newPage();
     page.on("pageerror", (e) => problems.push(`${name}: ${e.message}`));
@@ -42,7 +42,7 @@ async function main() {
   const tap = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" }).click();
 
   // Owner
-  const owner = await newPhone("owner");
+  const owner = await newPhone("owner", { permissions: ["clipboard-read", "clipboard-write"] });
   await owner.goto(`${URL_}/dashboard`);
   await owner.waitForURL("**/login");
   await owner.getByLabel("Phone number").fill(phone);
@@ -83,6 +83,25 @@ async function main() {
   await tap(owner, "Add to shop");
   await owner.getByText("Wrap dress is in your shop").waitFor();
   await owner.getByText("3 in stock").waitFor();
+  for (const iPhone of [false, true]) {
+    // Text, not a function: tsx adds a helper to functions that the page does not have.
+    await owner.evaluate(`{
+      delete window.shared;
+      const put = (k, value) => Object.defineProperty(navigator, k, { value, configurable: true });
+      if (${iPhone}) put("userAgent", "iPhone");
+      put("canShare", () => true);
+      put("share", async (d) => { window.shared = { files: d.files.length, type: d.files[0].type, size: d.files[0].size, text: d.text }; });
+    }`);
+    await tap(owner, "Share photo on WhatsApp");
+    const shared = await (await owner.waitForFunction(() => (window as unknown as { shared?: object }).shared)).jsonValue() as { files: number; type: string; size: number; text?: string };
+    assert.equal(shared.files, 1);
+    assert.match(shared.type, /^image\//);
+    assert.ok(shared.size > 1000);
+    if (iPhone) assert.equal(shared.text, undefined); else assert.match(shared.text!, /Wrap dress, 18,000 RWF\. Order here: http.*\/p\//);
+    assert.match(await owner.evaluate(() => navigator.clipboard.readText()), /Order here: http.*\/p\//);
+  }
+  await shot(owner, "share-photo");
+  step("owner shares the photo, with the price and link copied");
   step("owner adds an item with a photo, sizes and a colour");
 
   await owner.goto(`${URL_}/dashboard/riders`);
