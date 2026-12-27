@@ -7,7 +7,7 @@ import { Stars, TestModeNote, Thumb } from "@/components/ui";
 import { getShop } from "@/lib/firebase";
 import { orderNo, rwf, showPhone, waLink, when } from "@/lib/format";
 import { orderById, type Order } from "@/lib/orders";
-import { isTestPayment } from "@/lib/payments";
+import { isTestPayment, lastRequest } from "@/lib/payments";
 import { ClearCart, Countdown, StarPicker } from "./bits";
 import { confirmReceived, pay, review } from "./actions";
 
@@ -31,6 +31,7 @@ export default async function TrackPage({ params }: { params: Promise<{ token: s
   const shop = (await getShop(o.shop_id))!;
   // The hold may be over before the clean-up has run.
   if (o.status === "pending_payment" && o.hold_until < Date.now()) o.status = "expired";
+  const test = isTestPayment(), request = test || o.paid_at ? null : await lastRequest(o.id);
   const ask = waLink(shop.contact_phone, `Hello, I am asking about order ${orderNo(o.number)}.`);
   const steps: [string, number | null][] = [["Paid", o.paid_at], ["On the way", o.on_the_way_at], ["Delivered", o.delivered_at], ["You confirmed", o.received_at]];
   const canReceive = o.status === "on_the_way" || o.status === "delivered";
@@ -38,7 +39,7 @@ export default async function TrackPage({ params }: { params: Promise<{ token: s
 
   return (
     <div className="flex min-h-dvh flex-col">
-      {isTestPayment() && <TestModeNote />}
+      {test && <TestModeNote />}
       <header className="bg-ink text-white">
         <div className="mx-auto max-w-xl px-4 pt-3 pb-6">
           <Link href={`/s/${shop.id}`} className="inline-flex min-h-11 items-center font-semibold text-mist">{shop.name}</Link>
@@ -52,8 +53,23 @@ export default async function TrackPage({ params }: { params: Promise<{ token: s
         {o.status === "pending_payment" && (
           <section>
             <p>We are keeping your clothes for you. <Countdown until={o.hold_until} /></p>
-            <ActionForm action={pay.bind(null, o.id)} className="mt-4"><Submit busy="Paying…">{isTestPayment() ? `Pretend to pay ${rwf(o.total)}` : `Pay ${rwf(o.total)}`}</Submit></ActionForm>
-            <p className="hint">{isTestPayment() ? "Mobile Money will be connected here later." : `We send a payment request to ${showPhone(o.customer_phone)}.`}</p>
+            {request?.open ? (
+              <div className="mt-4 rounded-lg bg-good-soft p-4" aria-live="polite">
+                <h2>Check your phone</h2>
+                <p className="mt-1">We sent a request for {rwf(o.total)} to {showPhone(request.phone)}. Enter your Mobile Money PIN there. This page changes by itself when the payment arrives.</p>
+                <p className="mt-2 text-soft">Nothing on your phone? You can send a new request after 3 minutes.</p>
+              </div>
+            ) : (
+              <>
+                {request && <p className="mt-4 rounded-md bg-alert-soft px-4 py-3 font-medium text-alert">The last payment did not go through. Check that you have enough money, then try again.</p>}
+                <ActionForm action={pay.bind(null, o.id)} className="mt-4 space-y-3">
+                  {!test && <div><label className="label" htmlFor="phone">Mobile Money number</label>
+                    <input id="phone" name="phone" type="tel" defaultValue={showPhone(request?.phone ?? o.customer_phone)} required className="field" /></div>}
+                  <Submit busy="Paying…">{test ? `Pretend to pay ${rwf(o.total)}` : `Pay ${rwf(o.total)}`}</Submit>
+                </ActionForm>
+                <p className="hint">{test ? "Mobile Money will be connected here later." : "MTN or Airtel. You approve the payment on your phone with your PIN."}</p>
+              </>
+            )}
           </section>
         )}
         {o.status === "expired" && <section><p>The clothes went back on sale because we did not get the payment in 15 minutes.</p>
@@ -72,7 +88,7 @@ export default async function TrackPage({ params }: { params: Promise<{ token: s
           </ol>
         )}
 
-        <LiveOrder key={o.status} id={o.id} status={o.status} dest={o.dest} />
+        <LiveOrder key={o.status} id={o.id} status={o.status} dest={o.dest} request={request && request.id + request.status + request.open} />
 
         {o.rider && (o.status === "paid" || o.status === "on_the_way") && (
           <section className="flex items-center justify-between gap-3 rounded-lg bg-tint p-4">
@@ -112,6 +128,7 @@ export default async function TrackPage({ params }: { params: Promise<{ token: s
             ))}
           </ul>
           <p className="mt-2 flex justify-between text-soft"><span>Delivery</span><span>{rwf(o.delivery_fee)}</span></p>
+          {!!o.pay_fee && <p className="flex justify-between text-soft"><span>Mobile Money fee</span><span>{rwf(o.pay_fee)}</span></p>}
           <p className="flex justify-between font-bold"><span>Total</span><span>{rwf(o.total)}</span></p>
           <p className="mt-3 text-soft">To {o.customer_name}, {o.address}</p>
         </section>

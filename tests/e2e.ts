@@ -161,7 +161,7 @@ async function main() {
   await tap(customer, "Continue to payment");
   await customer.waitForURL("**/o/**");
   await shot(customer, "pay");
-  await tap(customer, /Pretend to pay 19,500 RWF/);
+  await tap(customer, /Pretend to pay 19,744 RWF/);
   await customer.getByRole("heading", { name: /preparing your order/ }).waitFor();
   await customer.getByText("Basket").waitFor({ state: "detached" }).catch(() => {});
   step("customer orders with a size, a place and a pretend payment");

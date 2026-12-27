@@ -50,7 +50,20 @@ The owner gets a message for every paid order. Alerts are saved with the order a
 
 ## Payments
 
-Payments are pretend for now: `PAYMENT_PROVIDER=mock` lets anyone mark their own order as paid, so do not take real orders with it. `src/lib/payments.ts` explains where the Paypack service connects.
+Payments are pretend for now: `PAYMENT_PROVIDER=mock` lets anyone mark their own order as paid, so do not take real orders with it.
+
+With `PAYMENT_PROVIDER=paypack`, the customer approves a Mobile Money request on their phone, and the shop's share is sent on by itself:
+
+- Paypack keeps 2.5% of each payment. The customer pays half of it on top of the order, and the rest comes out of the shop's share. The percentages are in `src/lib/fees.ts`.
+- The shop's share adds up in `balance` on the shop. Once it is 10,000 RWF or more, all of it is sent to the shop's `payout_phone`. Nothing is sent while `payout_phone` is empty. Only we can set it, in the database.
+- Paypack takes its fee for sending from the Paypack account, so keep a little money there. If there is too little, the payout is refused and tried again after an hour.
+- If Paypack's answer to a payout is lost, the payout is marked `unsure` in `payments`, and nothing more is sent to that shop. Look it up in the Paypack dashboard. If it was sent, set its `status` to `successful`. If it was not, set it to `failed` and add its amount to the shop's `balance`. In both cases set the shop's `payout_id` to null.
+
+To connect it:
+
+1. In the Paypack dashboard, create an application. Save its id and secret as `PAYPACK_CLIENT_ID` and `PAYPACK_CLIENT_SECRET`.
+2. Add a webhook in production mode with the address `<APP_URL>/api/paypack`. Save its secret as `PAYPACK_WEBHOOK_SECRET`. Without it the app still asks Paypack itself, only slower.
+3. Set `PAYMENT_PROVIDER` to `paypack`.
 
 ## Good to know
 

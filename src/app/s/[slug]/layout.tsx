@@ -7,8 +7,8 @@ import { CartLink } from "@/components/cart";
 import { TestModeNote } from "@/components/ui";
 import { showPhone, waLink } from "@/lib/format";
 import { getShop } from "@/lib/firebase";
-import { runUpkeep } from "@/lib/orders";
 import { isTestPayment } from "@/lib/payments";
+import { runUpkeep } from "@/lib/upkeep";
 
 type Props = { children: ReactNode; params: Promise<{ slug: string }> };
 

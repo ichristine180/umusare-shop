@@ -1,8 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { rwandaPhone } from "@/lib/format";
 import { guard, text } from "@/lib/guard";
 import { addReview, markPaid, markReceived, orderById } from "@/lib/orders";
-import { isTestPayment, paymentProvider } from "@/lib/payments";
+import { isTestPayment, requestPayment } from "@/lib/payments";
 import { UserError } from "@/lib/user-error";
 import { sendAlert } from "@/lib/whatsapp";
 
@@ -12,13 +13,17 @@ async function load(id: string) {
   return o;
 }
 
-export async function pay(id: string) {
+export async function pay(id: string, d: FormData) {
   return guard(async () => {
     const o = await load(id);
     if (o.status !== "pending_payment" || o.hold_until < Date.now()) throw new UserError("This order ran out of time. Please order again.");
-    const { ref } = await paymentProvider().requestPayment(o, o.customer_phone);
-    if (!isTestPayment()) return { ok: "Check your phone and enter your PIN." };
-    await markPaid(o.id, { ref, amount: o.total });
+    if (!isTestPayment()) {
+      const phone = rwandaPhone(text(d, "phone"));
+      if (!phone) throw new UserError("Enter a phone number like 078 123 4567.");
+      await requestPayment(o, phone);
+      return revalidatePath(`/o/${id}`);
+    }
+    await markPaid(o.id, { ref: `TEST-${o.id}`, amount: o.total });
     await sendAlert(o.id);
     revalidatePath(`/o/${id}`);
   });

@@ -39,7 +39,7 @@ test("the last piece can only be sold once, even at the same moment", async () =
 
 test("totals come from the server and numbers go up", async () => {
   const p = await product(5), a = await order(p, 2), b = await order(p);
-  assert.equal(a.total, 37000);
+  assert.equal(a.total, 37_463);
   assert.equal(b.number, a.number + 1);
   assert.equal(await stock(p.id), 2);
 });

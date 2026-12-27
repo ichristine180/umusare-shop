@@ -1,10 +1,11 @@
 import { FieldValue, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { db, shopRef, type Shop } from "./firebase";
+import { customerFee } from "./fees";
 import type { Media } from "./media";
 import { productsOf, type ProductDoc } from "./products";
 import { newToken } from "./token";
 import { UserError } from "./user-error";
-import { paidOrderParams, queueAlert, sendDueAlerts } from "./whatsapp";
+import { paidOrderParams, queueAlert } from "./whatsapp";
 
 export type Status =
   | "pending_payment" | "paid" | "on_the_way" | "delivered" | "received" | "cancelled" | "expired";
@@ -19,8 +20,13 @@ export type NewOrderDoc = {
   shop_id: string; number: number; source: "web" | "manual"; status: Status;
   customer_name: string; customer_phone: string; address: string; note: string;
   dest: { lat: number; lng: number } | null;
-  items: OrderItem[]; subtotal: number; delivery_fee: number; total: number;
+  items: OrderItem[]; subtotal: number; delivery_fee: number;
+  /** The customer's half of the Mobile Money fee. Orders the owner types in have none. */
+  pay_fee?: number;
+  total: number;
   payment_ref: string | null; stock_problem: boolean;
+  /** Money that arrived after the order was already paid, to give back. */
+  paid_extra?: number;
   rider: Rider | null; rider_token: string | null;
   position: { lat: number; lng: number; accuracy: number; at: number } | null;
   review: Review | null;
@@ -155,11 +161,12 @@ export async function createOrder(shop: Shop, input: NewOrder): Promise<Order> {
     const now = Date.now();
     const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
     const delivery_fee = input.deliveryFee ?? fresh.delivery_fee;
+    const pay_fee = source === "web" ? customerFee(subtotal + delivery_fee) : 0;
     const number = fresh.last_order_number + 1;
     const doc: NewOrderDoc = {
       shop_id: shop.id, number, source, status: "pending_payment",
       customer_name: input.name, customer_phone: input.phone, address: input.address, note: input.note ?? "",
-      dest: input.dest ?? null, items, subtotal, delivery_fee, total: subtotal + delivery_fee,
+      dest: input.dest ?? null, items, subtotal, delivery_fee, pay_fee, total: subtotal + delivery_fee + pay_fee,
       payment_ref: null, stock_problem: false, rider: null, rider_token: null, position: null, review: null,
       hold_until: now + HOLD_MINUTES * 60_000, created_at: now,
       paid_at: null, on_the_way_at: null, delivered_at: null, received_at: null, cancelled_at: null,
@@ -271,18 +278,4 @@ export const setReviewHidden = (orderId: string, hidden: boolean) => change(orde
 export async function reviewedOrders(shopId: string, limit: number) {
   const s = await orders().where("shop_id", "==", shopId).orderBy("review.at", "desc").limit(limit).get();
   return s.docs.map((d) => ({ ...(d.data() as NewOrderDoc), id: d.id }) as Order & { review: Review });
-}
-
-/* Upkeep */
-
-const upkeep = globalThis as unknown as { __upkeepAt?: number };
-/**
- * Releases unpaid clothes and retries WhatsApp alerts, at most every 30 seconds, so the app
- * needs no scheduled job. Hosting may pause the server once a page has answered, so the
- * background checks (api/pulse, api/track) wait for this. Pages do not, to stay fast.
- */
-export async function runUpkeep() {
-  if (Date.now() - (upkeep.__upkeepAt ?? 0) < 30_000) return;
-  upkeep.__upkeepAt = Date.now();
-  await Promise.all([expireUnpaid(), sendDueAlerts()]).catch((e) => console.error("Upkeep failed", e));
 }

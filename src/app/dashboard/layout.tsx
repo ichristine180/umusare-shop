@@ -2,7 +2,8 @@ import { after } from "next/server";
 import type { ReactNode } from "react";
 import { AutoRefresh } from "@/components/live";
 import { requireOwner } from "@/lib/auth";
-import { countOpen, runUpkeep } from "@/lib/orders";
+import { countOpen } from "@/lib/orders";
+import { runUpkeep } from "@/lib/upkeep";
 import { keepSignedIn } from "./actions";
 import { Nav } from "./nav";
 

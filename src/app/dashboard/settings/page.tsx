@@ -3,7 +3,8 @@ import { logout } from "@/app/login/actions";
 import { ShareButton } from "@/components/client-bits";
 import { ActionForm, Submit } from "@/components/form";
 import { requireOwner } from "@/lib/auth";
-import { showPhone } from "@/lib/format";
+import { rwf, showPhone, when } from "@/lib/format";
+import { isTestPayment, MIN_PAYOUT, recentPayouts } from "@/lib/payments";
 import { whatsappConnected } from "@/lib/whatsapp";
 import { changePassword, saveSettings, sendTestAlert } from "../actions";
 
@@ -11,6 +12,7 @@ export default async function Settings() {
   const { shop } = await requireOwner();
   const url = `${process.env.APP_URL || "http://localhost:3000"}/s/${shop.id}`;
   const connected = whatsappConnected();
+  const payouts = isTestPayment() ? null : await recentPayouts(shop.id, 5);
   return (
     <div className="space-y-8">
       <div>
@@ -22,6 +24,20 @@ export default async function Settings() {
           <ShareButton url={url} text={`Order from ${shop.name} here:`} label="Share my shop" />
         </div>
       </div>
+      {payouts && (
+        <section>
+          <h2>Your money</h2>
+          <p className="mt-1 text-2xl font-bold">{rwf(shop.balance ?? 0)}</p>
+          <p className="text-soft">Waiting to be sent{shop.payout_phone ? ` to ${showPhone(shop.payout_phone)}` : ""}, after Paypack&apos;s fee. It is sent by itself once there is {rwf(MIN_PAYOUT)} or more.</p>
+          <ul className="mt-3 divide-y divide-line">
+            {payouts.map((p) => (
+              <li key={p.id} className="flex justify-between gap-3 py-2"><span>{rwf(p.amount)}<span className="block text-sm text-soft">{when(p.created_at)}, {showPhone(p.phone)}</span></span>
+                <span className={p.status === "failed" || p.status === "unsure" ? "font-semibold text-alert" : "text-soft"}>
+                  {{ pending: "On its way", successful: "Sent", failed: "Not sent, we try again", unsure: "Being checked" }[p.status]}</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section>
         <h2>WhatsApp alerts</h2>
         <p className="mt-1 text-soft">{connected ? `Every paid order is sent to ${showPhone(shop.notify_phone)}.` : "Not connected yet. Paid orders still appear in the “To deliver” list."}</p>

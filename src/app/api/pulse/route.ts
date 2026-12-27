@@ -1,5 +1,5 @@
 import { currentOwner } from "@/lib/auth";
-import { runUpkeep } from "@/lib/orders";
+import { runUpkeep } from "@/lib/upkeep";
 
 /** Tells an open dashboard whether anything changed. */
 export async function GET() {

@@ -37,6 +37,9 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
         {o.stock_problem && open && (
           <p className="mt-2 rounded-md bg-alert-soft px-4 py-3 text-alert">This was paid after the 15 minutes ran out, and the item had already sold. Call the customer to offer another one or send the money back.</p>
         )}
+        {!!o.paid_extra && (
+          <p className="mt-2 rounded-md bg-alert-soft px-4 py-3 text-alert">The customer paid twice. Send {rwf(o.paid_extra)} back to them.</p>
+        )}
       </div>
 
       <section className="rounded-lg bg-tint p-4">
@@ -52,7 +55,7 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
         <p className="hint">The WhatsApp button writes a message with the customer&apos;s tracking link.</p>
       </section>
 
-      <LiveOrder key={o.status} id={o.id} status={o.status} dest={o.dest} />
+      <LiveOrder key={o.status} id={o.id} status={o.status} dest={o.dest} request={null} />
 
       {o.status === "pending_payment" || o.status === "expired" ? (
         <ActionForm action={setPaid.bind(null, o.number)} confirm={`Did you receive ${rwf(o.total)} for this order?`}>
@@ -108,6 +111,7 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
           ))}
         </ul>
         <p className="mt-2 flex justify-between text-soft"><span>Delivery</span><span>{rwf(o.delivery_fee)}</span></p>
+        {!!o.pay_fee && <p className="flex justify-between text-soft"><span>Mobile Money fee</span><span>{rwf(o.pay_fee)}</span></p>}
         <p className="flex justify-between font-semibold"><span>Total</span><span>{rwf(o.total)}</span></p>
       </section>
 

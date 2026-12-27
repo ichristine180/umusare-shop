@@ -4,6 +4,7 @@ import { useCart, writeCart } from "@/components/cart";
 import { LocationField } from "@/components/client-bits";
 import { ActionForm, Submit } from "@/components/form";
 import { Empty, Thumb } from "@/components/plain";
+import { customerFee } from "@/lib/fees";
 import { rwf } from "@/lib/format";
 import { placeOrder } from "../actions";
 
@@ -11,6 +12,7 @@ export function Checkout({ shop, deliveryFee }: { shop: string; deliveryFee: num
   const cart = useCart(shop);
   if (!cart.length) return <div className="mt-5"><Empty title="Your basket is empty"><Link className="btn-main mt-3" href={`/s/${shop}`}>See the clothes</Link></Empty></div>;
   const subtotal = cart.reduce((s, l) => s + l.price * l.qty, 0);
+  const fee = customerFee(subtotal + deliveryFee);
   const setQty = (id: string, qty: number) => writeCart(shop, qty ? cart.map((l) => (l.variantId === id ? { ...l, qty } : l)) : cart.filter((l) => l.variantId !== id));
   return (
     <>
@@ -37,7 +39,8 @@ export function Checkout({ shop, deliveryFee }: { shop: string; deliveryFee: num
       <dl className="mt-3 space-y-1">
         <div className="flex justify-between text-soft"><dt>Clothes</dt><dd>{rwf(subtotal)}</dd></div>
         <div className="flex justify-between text-soft"><dt>Delivery</dt><dd>{rwf(deliveryFee)}</dd></div>
-        <div className="flex justify-between text-lg font-bold"><dt>Total</dt><dd>{rwf(subtotal + deliveryFee)}</dd></div>
+        <div className="flex justify-between text-soft"><dt>Mobile Money fee</dt><dd>{rwf(fee)}</dd></div>
+        <div className="flex justify-between text-lg font-bold"><dt>Total</dt><dd>{rwf(subtotal + deliveryFee + fee)}</dd></div>
       </dl>
       <h2 className="mt-8">Where should we deliver?</h2>
       <ActionForm action={placeOrder.bind(null, shop)} className="mt-3 space-y-4">

@@ -25,6 +25,11 @@ export type Shop = {
   id: string; name: string; notify_phone: string; contact_phone: string;
   delivery_fee: number; late_after_hours: number;
   last_order_number: number; rating_sum: number; rating_count: number;
+  /** RWF earned through Paypack and not sent to the shop yet. */
+  balance?: number;
+  /** Where the money goes. Set by us, not in the app, so a stolen login cannot redirect it. */
+  payout_phone?: string;
+  payout_id?: string | null; payout_after?: number;
   /** Goes up on every order change, so an open dashboard knows when to refresh. */
   version: number;
 };

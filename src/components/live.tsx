@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { ago, distanceKm } from "@/lib/format";
 
 type Point = { lat: number; lng: number };
-type Live = { status: string; now: number; rider: (Point & { at: number }) | null };
+type Live = { status: string; request: string | null; now: number; rider: (Point & { at: number }) | null };
 
 /** Runs fn now and then every ms, but only while the page is on screen, to save mobile data. */
 export function usePoll(fn: () => void, ms: number) {
@@ -42,7 +42,7 @@ export function AutoRefresh({ version, keep }: { version: number; keep: () => Pr
 }
 
 /** Refreshes the page when the order's status changes, and shows the rider on a map during the trip. */
-export function LiveOrder({ id, status, dest }: { id: string; status: string; dest: Point | null }) {
+export function LiveOrder({ id, status, dest, request }: { id: string; status: string; dest: Point | null; request: string | null }) {
   const router = useRouter();
   const [live, setLive] = useState<Live | null>(null);
   usePoll(async () => {
@@ -51,9 +51,9 @@ export function LiveOrder({ id, status, dest }: { id: string; status: string; de
       if (!r.ok) return;
       const next: Live = await r.json();
       setLive(next);
-      if (next.status !== status) router.refresh();
+      if (next.status !== status || (request && next.request !== request)) router.refresh();
     } catch { /* offline: the next poll tries again */ }
-  }, status === "on_the_way" ? 6000 : 20000);
+  }, status === "on_the_way" || request?.endsWith("true") ? 6000 : 20000);
 
   if (status !== "on_the_way") return null;
   const rider = live?.rider ?? null;
