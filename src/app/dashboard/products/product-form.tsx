@@ -1,7 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActionForm, Submit } from "@/components/form";
 import { thumbUrl, type Media } from "@/lib/media";
+import { isOutdated, reloadKeeping } from "@/lib/outdated";
 import type { Product } from "@/lib/products";
 import { startUpload, storeProduct } from "../actions";
 
@@ -16,6 +17,7 @@ export function ProductForm({ product }: { product?: Product }) {
   const [qty, setQty] = useState<Record<string, string>>(() => Object.fromEntries(product?.variants.map((v) => [cell(v.size, v.colour), String(v.qty)]) ?? []));
   const [newSize, setNewSize] = useState("");
   const [newColour, setNewColour] = useState("");
+  const media = useRef<HTMLInputElement>(null);
   const uploading = pics.some((p) => !p.media && !p.error);
 
   // An item without sizes or colours still has one row, for its quantity.
@@ -32,7 +34,10 @@ export function ProductForm({ product }: { product?: Product }) {
       const key = crypto.randomUUID();
       setPics((p) => [...p, { key, name: file.name, progress: 0 }]);
       const change = (c: Partial<Pic>) => setPics((p) => p.map((x) => (x.key === key ? { ...x, ...c } : x)));
-      upload(file, (progress) => change({ progress })).then((media) => change({ media, progress: 1 }), (e: Error) => change({ error: e.message }));
+      upload(file, (progress) => change({ progress })).then((media) => change({ media, progress: 1 }), (e: unknown) => {
+        if (isOutdated(e) && reloadKeeping(media.current!.form!)) return;
+        change({ error: e instanceof UploadError ? e.message : isOutdated(e) ? "The app was updated. Open this page again." : "Did not upload. Try again." });
+      });
     }
   }
   const addTo = (list: string[], set: (v: string[]) => void, raw: string) => {
@@ -40,9 +45,17 @@ export function ProductForm({ product }: { product?: Product }) {
     if (v && !list.some((x) => x.toLowerCase() === v.toLowerCase())) set([...list, v]);
   };
 
+  function restore(fields: Record<string, string>) {
+    const kept = JSON.parse(fields.media) as Media[], saved = JSON.parse(fields.variants) as typeof variants;
+    setPics(kept.map((m) => ({ key: m.id, name: "", media: m, progress: 1 })));
+    setSizes([...new Set(saved.map((v) => v.size).filter(Boolean))]);
+    setColours([...new Set(saved.map((v) => v.colour).filter(Boolean))]);
+    setQty(Object.fromEntries(saved.map((v) => [cell(v.size, v.colour), v.qty < 0 ? "" : String(v.qty)])));
+  }
+
   return (
-    <ActionForm action={storeProduct.bind(null, product?.id ?? null)} className="space-y-6">
-      <input type="hidden" name="media" value={JSON.stringify(pics.flatMap((p) => p.media ?? []))} />
+    <ActionForm action={storeProduct.bind(null, product?.id ?? null)} onRestore={restore} className="space-y-6">
+      <input ref={media} type="hidden" name="media" value={JSON.stringify(pics.flatMap((p) => p.media ?? []))} />
       <input type="hidden" name="variants" value={JSON.stringify(variants)} />
 
       <div>
@@ -128,12 +141,15 @@ function AddOne({ label, value, set, add, max }: { label: string; value: string;
   );
 }
 
+/** A problem worth telling the owner about in its own words. */
+class UploadError extends Error {}
+
 /** Sends the file straight to Cloudinary, so big videos never pass through our server. */
 async function upload(file: File, onProgress: (p: number) => void): Promise<Media> {
   const kind = file.type.startsWith("video/") ? "video" : "image";
-  if (kind === "video" && file.size > 100 * 1024 * 1024) throw new Error("Too big. Use a shorter video.");
+  if (kind === "video" && file.size > 100 * 1024 * 1024) throw new UploadError("Too big. Use a shorter video.");
   const [body, permit] = await Promise.all([kind === "image" ? shrink(file) : file, startUpload(kind)]);
-  if ("error" in permit) throw new Error(permit.error);
+  if ("error" in permit) throw new UploadError(permit.error);
   const form = new FormData();
   for (const [k, v] of Object.entries(permit.fields)) form.append(k, String(v));
   form.append("file", body);
@@ -144,9 +160,9 @@ async function upload(file: File, onProgress: (p: number) => void): Promise<Medi
     x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     x.onload = () => {
       if (x.status === 200 && x.response?.public_id) resolve({ kind, id: x.response.public_id });
-      else { console.error("Cloudinary", x.status, x.response); reject(new Error("Did not upload. Try again.")); }
+      else { console.error("Cloudinary", x.status, x.response); reject(new UploadError("Did not upload. Try again.")); }
     };
-    x.onerror = () => reject(new Error("No internet. Try again."));
+    x.onerror = () => reject(new UploadError("No internet. Try again."));
     x.send(form);
   });
 }

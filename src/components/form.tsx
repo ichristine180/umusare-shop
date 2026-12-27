@@ -1,18 +1,30 @@
 "use client";
-import { createContext, useContext, useRef, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { isOutdated, reloadKeeping, restoreDraft } from "@/lib/outdated";
 
 export type Result = { error?: string; ok?: string } | void;
 const Pending = createContext(false);
 
 /** A form that keeps what was typed when something goes wrong, and says what went wrong. */
-export function ActionForm({ action, children, className, confirm: question, resetOnOk }: {
+export function ActionForm({ action, children, className, confirm: question, resetOnOk, onRestore }: {
   action: (data: FormData) => Promise<Result>; children: ReactNode; className?: string;
   confirm?: string; resetOnOk?: boolean;
+  /** Receives what was typed before an app update reloaded the page, for fields kept in React state. */
+  onRestore?: (fields: Record<string, string>) => void;
 }) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<Result>();
   const [asking, setAsking] = useState(false);
   const ref = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    const fields = restoreDraft(ref.current!);
+    if (!fields) return;
+    onRestore?.(fields);
+    setResult({ ok: "The app was just updated. Check this page, then try again." });
+    // Only once, when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function send() {
     const data = new FormData(ref.current!);
@@ -26,6 +38,10 @@ export function ActionForm({ action, children, className, confirm: question, res
       } catch (e) {
         // Next.js signals a redirect by throwing; let it through.
         if (typeof (e as { digest?: string })?.digest === "string" && (e as { digest: string }).digest.startsWith("NEXT_")) throw e;
+        if (isOutdated(e)) {
+          if (!reloadKeeping(ref.current!)) setResult({ error: "The app was updated. Close this page and open it again." });
+          return;
+        }
         setResult({ error: "No connection. Check your internet and try again." });
       }
     });

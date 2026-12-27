@@ -58,6 +58,7 @@ Payments are pretend for now: `PAYMENT_PROVIDER=mock` lets anyone mark their own
 - A web page cannot read the location while the phone is locked or another app is in front. Sharing pauses and continues when the rider returns to the page. Tracking without gaps needs a phone app.
 - The rider's position is erased when the delivery ends.
 - Only the server can read the database. `firestore.rules` refuses everyone else.
+- Pages that are open during an update keep working, because `next.config.ts` fixes the names of the form actions. If an action was renamed or removed, the page reloads and keeps what was typed (`src/lib/outdated.ts`).
 
 ## Tests
 

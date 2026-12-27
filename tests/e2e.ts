@@ -65,6 +65,21 @@ async function main() {
   await owner.getByLabel("Add a colour").press("Enter");
   await tap(owner, "One more M, Orange");
   await shot(owner, "add-item");
+  // The app is updated while this page is open: the server no longer knows the page's actions.
+  await owner.route("**/dashboard/products/new", (r) => r.request().method() === "POST"
+    ? r.fulfill({ status: 404, headers: { "x-nextjs-action-not-found": "1" }, contentType: "text/plain", body: "Server action not found." }) : r.fallback());
+  await tap(owner, "Add to shop");
+  await owner.getByText("The app was just updated").waitFor();
+  assert.equal(await owner.getByLabel("Name", { exact: true }).inputValue(), "Wrap dress");
+  assert.equal(await owner.getByLabel("Price (RWF)").inputValue(), "18 000");
+  assert.equal(await owner.getByLabel("How many: M, Orange").inputValue(), "2");
+  await owner.getByAltText("Photo 1").waitFor();
+  await owner.locator('input[type="file"]').setInputFiles("public/icon-512.png");
+  await owner.getByText("The app was updated. Open this page again.").waitFor();
+  assert.equal(await owner.getByText("Server Action").count(), 0, "no raw error text");
+  await owner.unroute("**/dashboard/products/new");
+  await owner.getByRole("button", { name: "Remove file 2" }).click();
+  step("an app update in the middle keeps what was typed");
   await tap(owner, "Add to shop");
   await owner.getByText("Wrap dress is in your shop").waitFor();
   await owner.getByText("3 in stock").waitFor();
