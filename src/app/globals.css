@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+/* Colours and font come from umusare_web. */
+@font-face { font-family: Geist; src: url("../fonts/Geist-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: Geist; src: url("../fonts/Geist-Medium.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: Geist; src: url("../fonts/Geist-SemiBold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: Geist; src: url("../fonts/Geist-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+@theme {
+  --font-sans: Geist, system-ui, sans-serif;
+  --color-ink: #14202f;
+  --color-brand: #f58a55;
+  --color-rust: #b8430f;
+  --color-mist: #c9d3df;
+  --color-soft: #4d5967;
+  --color-line: #d9dfe6;
+  --color-field: #7c8896;
+  --color-tint: #f1f4f8;
+  --color-peach: #fde6da;
+  --color-alert: #b3151f;
+  --color-alert-soft: #fdeaea;
+  --color-good: #17603f;
+  --color-good-soft: #e0f1e8;
+}
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; scroll-padding-bottom: 7rem; }
+  body { @apply bg-white text-ink font-sans antialiased; }
+  h1, h2, h3 { @apply text-balance; }
+  h1 { @apply text-3xl leading-tight font-bold tracking-tight; }
+  h2 { @apply text-xl font-bold leading-snug tracking-tight; }
+  button, a, summary { -webkit-tap-highlight-color: transparent; }
+  button, summary, label:has(input[type="radio"], input[type="file"]) { cursor: pointer; }
+  :focus-visible { outline: 3px solid #2f7de1; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+}
+
+@layer components {
+  .btn, .btn-main, .btn-line, .btn-danger { @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-md px-5 text-base font-bold transition-colors disabled:opacity-50; }
+  .btn-main { @apply bg-brand text-ink hover:bg-[#f7935f]; }
+  .btn-line { @apply border border-field bg-white text-ink hover:bg-tint; }
+  .btn-small { @apply min-h-11 px-4 text-[0.95rem]; }
+  .btn-danger { @apply border border-field bg-white text-alert hover:bg-alert-soft; }
+  /* 16px text stops iPhones zooming in when a field is tapped. */
+  .field { @apply block min-h-12 w-full rounded-md border border-field bg-white px-3.5 py-2.5 text-base text-ink placeholder:text-[#66707c]; }
+  .label { @apply mb-1.5 block font-semibold; }
+  .hint { @apply mt-1.5 text-sm text-soft; }
+  .chip { @apply inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-field px-3.5 font-medium select-none; }
+}
+.leaflet-container { font: inherit; background: var(--color-tint); }

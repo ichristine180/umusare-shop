@@ -1,0 +1,194 @@
+/**
+ * Plays the whole story on three phones: owner, customer and rider.
+ * Needs the emulators, a production build and the app running at E2E_URL. Cloudinary and map tiles are faked.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { chromium, devices, type Page } from "playwright-core";
+import { createOwner } from "../scripts/create-owner";
+
+const URL_ = process.env.E2E_URL || "http://localhost:3100";
+const SHOTS = "tests/shots";
+const id = `e2e-${Date.now()}`;
+const phone = `078${String(Date.now()).slice(-7)}`;
+const step = (s: string) => console.log("✓", s);
+
+async function main() {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await createOwner({ shop: "Test Boutique", slug: id, phone, password: "first-password" });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+  const problems: string[] = [];
+  async function newPhone(name: string, extra: object = {}) {
+    const ctx = await browser.newContext({ ...devices["Pixel 7"], ...extra });
+    ctx.setDefaultTimeout(8000);
+    await ctx.route("https://api.cloudinary.com/**", async (r) => {
+      const body = r.request().postDataBuffer()!.toString("latin1");
+      assert.match(body, /name="signature"\r\n\r\n[0-9a-f]{40}/);
+      const folder = body.match(/name="folder"\r\n\r\n([^\r]+)/)![1];
+      await r.fulfill({ json: { public_id: `${folder}/pic1` } });
+    });
+    await ctx.route("https://res.cloudinary.com/**", (r) => r.fulfill({ path: "public/demo/wrap.webp", contentType: "image/webp" }));
+    await ctx.route("https://tile.openstreetmap.org/**", (r) => r.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><path fill="#e9edf1" stroke="#fff" stroke-width="6" d="M0 0h256v256H0z"/></svg>' }));
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => problems.push(`${name}: ${e.message}`));
+    page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) problems.push(`${name}: ${m.text()}`); });
+    return page;
+  }
+  const shot = async (p: Page, name: string) => {
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (wide > 0) problems.push(`${name}: page is ${wide}px wider than the phone`);
+    await p.screenshot({ path: `${SHOTS}/${name}.png` });
+  };
+  const tap = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" }).click();
+
+  // Owner
+  const owner = await newPhone("owner");
+  await owner.goto(`${URL_}/dashboard`);
+  await owner.waitForURL("**/login");
+  await owner.getByLabel("Phone number").fill(phone);
+  await owner.getByLabel("Password").fill("wrong");
+  await tap(owner, "Log in");
+  await owner.getByText("Wrong phone number or password.").waitFor();
+  assert.equal(await owner.getByLabel("Phone number").inputValue(), phone, "a mistake must not clear the form");
+  await owner.getByLabel("Password").fill("first-password");
+  await tap(owner, "Log in");
+  await owner.getByText("Start by adding your clothes").waitFor();
+  step("owner logs in, wrong password refused");
+
+  await owner.getByRole("link", { name: "Add the first item" }).click();
+  await owner.locator('input[type="file"]').setInputFiles("public/icon-512.png");
+  await owner.getByAltText("Photo 1").waitFor();
+  await owner.getByLabel("Name", { exact: true }).fill("Wrap dress");
+  await owner.getByLabel("Price (RWF)").fill("18 000");
+  await tap(owner, "S"); await tap(owner, "M");
+  await owner.getByLabel("Add a colour").fill("Orange");
+  await owner.getByLabel("Add a colour").press("Enter");
+  await tap(owner, "One more M, Orange");
+  await shot(owner, "add-item");
+  await tap(owner, "Add to shop");
+  await owner.getByText("Wrap dress is in your shop").waitFor();
+  await owner.getByText("3 in stock").waitFor();
+  step("owner adds an item with a photo, sizes and a colour");
+
+  await owner.goto(`${URL_}/dashboard/riders`);
+  await owner.getByLabel("Name", { exact: true }).fill("Eric");
+  await owner.getByLabel("Mobile number (WhatsApp)").fill("078 000 0011");
+  await tap(owner, "Add rider");
+  await owner.getByText("Eric was added.").waitFor();
+  await owner.goto(`${URL_}/dashboard`);
+
+  // Customer
+  const customer = await newPhone("customer", { geolocation: { latitude: -1.9355, longitude: 30.1121 }, permissions: ["geolocation"] });
+  await customer.goto(`${URL_}/s/${id}`);
+  await customer.getByRole("link", { name: /Wrap dress/ }).click();
+  await tap(customer, "Order now");
+  await customer.getByText("Choose a size first.").waitFor();
+  await customer.locator("label", { hasText: /^M$/ }).click();
+  await shot(customer, "product");
+  await tap(customer, "Order now");
+  await customer.getByLabel("Your name").fill("Aline Mukamana");
+  await customer.getByLabel("Phone number").fill("12345");
+  await customer.getByLabel("Place").fill("Kimironko, near the market");
+  await tap(customer, "Add my exact location");
+  await customer.getByText("Exact location added").waitFor();
+  await tap(customer, "Continue to payment");
+  await customer.getByText("Enter a phone number like").waitFor();
+  await customer.getByLabel("Phone number").fill("0788 123 456");
+  await tap(customer, "Continue to payment");
+  await customer.waitForURL("**/o/**");
+  await shot(customer, "pay");
+  await tap(customer, /Pretend to pay 19,500 RWF/);
+  await customer.getByRole("heading", { name: /preparing your order/ }).waitFor();
+  await customer.getByText("Basket").waitFor({ state: "detached" }).catch(() => {});
+  step("customer orders with a size, a place and a pretend payment");
+
+  // The owner's screen updates by itself.
+  await owner.getByText("Aline Mukamana").waitFor({ timeout: 25_000 });
+  await owner.getByRole("heading", { name: "1 order to deliver" }).waitFor();
+  step("order appears on the owner's open screen by itself");
+  await owner.getByRole("link", { name: /Aline Mukamana/ }).click();
+  await owner.getByLabel("Rider").selectOption({ label: "Eric" });
+  await tap(owner, "Give to rider");
+  const send = owner.getByRole("link", { name: "Send link" });
+  await send.waitFor();
+  await shot(owner, "owner-order");
+  const message = new URL((await send.getAttribute("href"))!).searchParams.get("text")!;
+  const link = new URL(message.match(/https?:\S+\/r\/\S+/)![0]).pathname;
+
+  // Rider
+  const rider = await newPhone("rider", { geolocation: { latitude: -1.9501, longitude: 30.0905, accuracy: 12 }, permissions: ["geolocation"] });
+  await rider.goto(URL_ + link);
+  await rider.getByText("Already paid. Do not collect money.").waitFor();
+  await tap(rider, "Start trip");
+  await rider.getByText("Sharing your location").waitFor();
+  await shot(rider, "rider");
+  await customer.getByRole("heading", { name: "Your order is on the way" }).waitFor({ timeout: 25_000 });
+  await customer.getByText(/Rider is about 2\.\d km away/).waitFor({ timeout: 15_000 });
+  await customer.getByText("0780 000 011").waitFor();
+  await customer.waitForTimeout(600);
+  await shot(customer, "track");
+  step("rider starts, customer sees the rider's number and position");
+  await rider.context().setGeolocation({ latitude: -1.938, longitude: 30.11, accuracy: 8 });
+  await rider.waitForTimeout(8500);
+  await rider.context().setGeolocation({ latitude: -1.9381, longitude: 30.1101, accuracy: 8 });
+  await customer.getByText(/Rider is about \d+ m away/).waitFor({ timeout: 20_000 });
+  step("the position moves with the rider");
+
+  await tap(rider, "I delivered it");
+  await tap(rider, "Yes, continue");
+  await rider.getByRole("heading", { name: "Delivered. Thank you!" }).waitFor();
+  await customer.getByRole("heading", { name: "Did you receive your order?" }).waitFor({ timeout: 25_000 });
+  await tap(customer, "I received it");
+  await tap(customer, "Yes, continue");
+  await customer.getByRole("heading", { name: "How was it?" }).waitFor();
+  await tap(customer, "Send review");
+  await customer.getByText("Tap a star first.").waitFor();
+  await customer.getByLabel("5 stars").check({ force: true });
+  await customer.getByLabel("Tell us more").fill("Fits well, thank you");
+  await tap(customer, "Send review");
+  await customer.getByText("Thank you for your review").waitFor();
+  await shot(customer, "received");
+  await customer.goto(`${URL_}/s/${id}`);
+  await customer.getByText("Fits well, thank you").waitFor();
+  await customer.getByRole("link", { name: "Basket 0" }).waitFor();
+  step("customer confirms and reviews, basket is empty, review is in the shop");
+
+  // Chat order, and access checks
+  await owner.goto(`${URL_}/dashboard/orders/new`);
+  await owner.getByLabel("Item").selectOption({ index: 1 });
+  await owner.getByLabel("Customer name").fill("Grace");
+  await owner.getByLabel("Customer phone").fill("0722000000");
+  await owner.getByLabel("Deliver to").fill("Remera");
+  await tap(owner, "Add paid order");
+  await owner.getByRole("heading", { name: "Order #002" }).waitFor();
+  await tap(owner, "Cancel order"); await tap(owner, "Yes, continue");
+  await owner.getByText("Cancelled").first().waitFor();
+  step("owner adds a chat order and cancels it");
+
+  await owner.goto(`${URL_}/dashboard/settings`);
+  await owner.getByLabel("Current password").fill("first-password");
+  await owner.getByLabel("New password").fill("second-password");
+  await tap(owner, "Change password");
+  await owner.getByText("Password changed.").waitFor();
+  await owner.goto(`${URL_}/dashboard/orders`);
+  await owner.getByRole("heading", { name: "Orders" }).waitFor();
+  assert.equal((await customer.request.get(`${URL_}/api/pulse`)).status(), 401);
+  assert.equal((await customer.request.get(`${URL_}/api/track/abcdefghijklmnopqrstuvwx`)).status(), 404);
+  assert.equal((await customer.request.post(`${URL_}/api/ride/${link.split("/").pop()}`, { data: { lat: 1, lng: 1, accuracy: 1 } })).status(), 410);
+  step("password change keeps this phone logged in, strangers are refused");
+
+  // The demo shop, for pictures
+  const demo = await customer.goto(`${URL_}/s/demo`);
+  if (demo!.status() === 200) {
+    await customer.waitForLoadState("networkidle"); await shot(customer, "demo-shop");
+    const d = await newPhone("demo owner");
+    await d.goto(`${URL_}/login`); await d.getByLabel("Phone number").fill("0780000001"); await d.getByLabel("Password").fill("demo-shop-1");
+    await tap(d, "Log in"); await d.getByRole("heading", { name: /to deliver/ }).waitFor(); await d.waitForLoadState("networkidle"); await shot(d, "demo-to-deliver");
+    const wide = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await wide.goto(`${URL_}/s/demo`); await wide.waitForLoadState("networkidle"); await shot(wide, "demo-shop-desktop");
+  }
+  await browser.close();
+  assert.deepEqual(problems, []);
+  console.log("All steps passed.");
+}
+main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });
