@@ -7,13 +7,22 @@ runConfig:
   maxInstances: 3
 
 env:
+  # Replace HOSTING-PROJECT with the id of the project this is deployed in.
   - variable: APP_URL
-    value: https://shop--umusare-shop.europe-west4.hosted.app
+    value: https://shop--HOSTING-PROJECT.europe-west4.hosted.app
+  # The database and logins stay in umusare-shop, whichever project hosts the app.
   - variable: FIREBASE_PROJECT_ID
     value: umusare-shop
   # Not a secret. It only names the project; firestore.rules and Auth settings do the protecting.
   - variable: FIREBASE_WEB_API_KEY
     value: AIzaSyCWKB_DnK2QWOJZoqOjl72aHR3QbgcgASk
+  # The server key of umusare-shop. Both are saved as secrets in the hosting project.
+  - variable: FIREBASE_CLIENT_EMAIL
+    secret: firebase-client-email
+    availability: [RUNTIME]
+  - variable: FIREBASE_PRIVATE_KEY
+    secret: firebase-private-key
+    availability: [RUNTIME]
   - variable: NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME
     value: qshpqdgg
   - variable: CLOUDINARY_API_KEY

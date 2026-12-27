@@ -29,14 +29,20 @@ Location needs `https`, except on `localhost`. Set `APP_URL` to the public addre
 
 ## Put it online
 
-The app runs on Firebase App Hosting, which needs the Blaze plan. `apphosting.yaml` holds the settings.
+The app runs on Firebase App Hosting. The hosting can be in a different Google account from the database: the database and logins stay in `umusare-shop`, and only the **hosting project** needs the Blaze plan. `apphosting.yaml` holds the settings.
 
-1. In the Firebase console, open **App Hosting** and create a backend named `shop` in `europe-west4`, connected to this repository, branch `main`. Every push to `main` then goes live.
-2. Save the Cloudinary secret, and answer yes when asked to give the backend access:
-   `npx firebase-tools@16 apphosting:secrets:set cloudinary-api-secret --project umusare-shop`
-3. If the address differs from `APP_URL` in `apphosting.yaml`, change it there and push.
+1. In the hosting project, open **App Hosting** and create a backend named `shop` in `europe-west4`, connected to this repository, branch `main`. Every push to `main` then goes live.
+2. Save three secrets in the hosting project, and answer yes when asked to give the backend access. The values of the first two are `client_email` and `private_key` in the key file from `umusare-shop` (Project settings > Service accounts):
 
-No Firebase key is needed: the backend signs in to the database by itself.
+   ```
+   npx firebase-tools@16 apphosting:secrets:set firebase-client-email --project <hosting-project>
+   npx firebase-tools@16 apphosting:secrets:set firebase-private-key --project <hosting-project>
+   npx firebase-tools@16 apphosting:secrets:set cloudinary-api-secret --project <hosting-project>
+   ```
+
+3. Put the app's address in `APP_URL` in `apphosting.yaml` and push.
+
+The key opens the whole database. Keep it only in those secrets, never in the repository.
 
 ## WhatsApp alerts
 
