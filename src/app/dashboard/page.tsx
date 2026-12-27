@@ -2,17 +2,21 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Empty } from "@/components/ui";
 import { requireOwner } from "@/lib/auth";
+import { matchesOrder } from "@/lib/format";
 import { isLate, openOrders, type Order } from "@/lib/orders";
 import { listProducts } from "@/lib/products";
 import { OrderCard } from "./order-card";
 
-export default async function ToDeliver() {
+export default async function ToDeliver({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
   const { shop } = await requireOwner();
+  const { q: asked } = await searchParams;
+  const q = typeof asked === "string" ? asked.trim() : "";
   const all = await openOrders(shop.id, ["paid", "on_the_way", "delivered"]);
   const open = all.filter((o) => o.status !== "delivered");
-  const late = open.filter((o) => isLate(o, shop));
-  const rest = open.filter((o) => !late.includes(o));
-  const unconfirmed = all.filter((o) => o.status === "delivered");
+  const shown = q ? all.filter((o) => matchesOrder(o, q)) : all;
+  const late = shown.filter((o) => o.status !== "delivered" && isLate(o, shop));
+  const rest = shown.filter((o) => o.status !== "delivered" && !late.includes(o));
+  const unconfirmed = shown.filter((o) => o.status === "delivered");
   const noClothes = open.length === 0 && (await listProducts(shop.id)).length === 0;
   const group = (title: string, orders: Order[], note?: ReactNode) => orders.length > 0 && (
     <section className="mt-6">
@@ -30,7 +34,22 @@ export default async function ToDeliver() {
         </div>
         <Link href="/dashboard/orders/new" className="btn-main btn-small shrink-0">Add order</Link>
       </header>
-      {open.length === 0 && (
+      {(all.length > 0 || q) && (
+        <form className="mt-4 flex gap-2">
+          <input key={q} name="q" type="search" defaultValue={q} aria-label="Search orders to deliver" placeholder="Order number or customer mobile" className="field" />
+          <button className="btn-line">Search</button>
+        </form>
+      )}
+      {q && (
+        <p className="mt-2 text-soft">{shown.length === 1 ? "1 order found." : `${shown.length} orders found.`}{" "}
+          <Link href="/dashboard" className="underline">Show all</Link></p>
+      )}
+      {q && shown.length === 0 && (
+        <div className="mt-6"><Empty title="No order to deliver matches that">
+          <p>It may be finished, cancelled or not paid yet.</p>
+          <Link href={`/dashboard/orders?q=${encodeURIComponent(q)}`} className="btn-line mt-4">Search all orders</Link></Empty></div>
+      )}
+      {!q && open.length === 0 && (
         <div className="mt-6">
           {noClothes
             ? <Empty title="Start by adding your clothes"><p>Add a photo, price and sizes. Then share the link on your WhatsApp status.</p>

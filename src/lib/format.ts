@@ -12,6 +12,18 @@ export function rwandaPhone(input: string): string | null {
 export const showPhone = (p: string) =>
   p.startsWith("250") ? `0${p.slice(3, 6)} ${p.slice(6, 9)} ${p.slice(9)}` : `+${p}`;
 
+/** Finds an order by its number (12, 012, #12) or by the customer's phone, whole or at least 4 digits of it. */
+export function matchesOrder(o: { number: number; customer_phone: string }, words: string) {
+  const text = words.trim();
+  if (/[^\d\s#+().-]/.test(text)) return false;
+  const digits = text.replace(/\D/g, "");
+  if (!digits) return false;
+  if (Number(digits) === o.number && digits.length < 8) return true;
+  if (text.startsWith("#")) return false;
+  const local = digits.replace(/^(00)?250/, "0");
+  return local.length >= 4 && o.customer_phone.replace(/^250/, "0").includes(local);
+}
+
 export const waLink = (phone: string, text = "") =>
   `https://wa.me/${phone}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 

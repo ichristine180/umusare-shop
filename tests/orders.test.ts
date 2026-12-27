@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { db, getShop, shopRef, type Shop } from "../src/lib/firebase";
-import { rwandaPhone } from "../src/lib/format";
+import { matchesOrder, rwandaPhone } from "../src/lib/format";
 import {
   addReview, assignRider, cancelOrder, createOrder, expireUnpaid, isLate, markDelivered, markPaid, markReceived,
   orderById, orderByRiderToken, saveRiderPosition, setReviewHidden, startTrip,
@@ -136,4 +136,11 @@ test("three unpaid orders per phone is the limit", async () => {
 test("Rwandan phone numbers in every usual form", () => {
   for (const s of ["0781234567", "+250 781 234 567", "781234567", "00250781234567"]) assert.equal(rwandaPhone(s), "250781234567");
   for (const s of ["", "0601234567", "078123456", "+14155550100"]) assert.equal(rwandaPhone(s), null);
+});
+
+test("search finds an order by number or customer mobile", () => {
+  const o = { number: 12, customer_phone: "250788123456" };
+  for (const q of ["12", "012", "#12", " #012 ", "0788123456", "0788 123 456", "788123456", "+250 788 123 456", "00250788123456", "3456", "0788"])
+    assert.ok(matchesOrder(o, q), q);
+  for (const q of ["", "1", "#1", "123", "#0788", "0788123457", "Aline", "12a"]) assert.ok(!matchesOrder(o, q), q);
 });

@@ -83,6 +83,8 @@ async function main() {
   await tap(owner, "Add to shop");
   await owner.getByText("Wrap dress is in your shop").waitFor();
   await owner.getByText("3 in stock").waitFor();
+  assert.equal(await owner.getByRole("button", { name: /share/i }).count(), 1);
+  await owner.getByRole("button", { name: "Share on WhatsApp", exact: true }).waitFor();
   step("owner adds an item with a photo, sizes and a colour");
 
   await owner.goto(`${URL_}/dashboard/riders`);
@@ -121,6 +123,23 @@ async function main() {
   await owner.getByText("Aline Mukamana").waitFor({ timeout: 25_000 });
   await owner.getByRole("heading", { name: "1 order to deliver" }).waitFor();
   step("order appears on the owner's open screen by itself");
+  const card = owner.getByRole("link", { name: /Aline Mukamana/ });
+  const search = async (q: string, found: string) => {
+    await owner.getByLabel("Search orders to deliver").fill(q);
+    await tap(owner, "Search");
+    await owner.getByText(found).waitFor();
+  };
+  await search("9999", "No order to deliver matches that");
+  assert.equal(await card.count(), 0);
+  await search("0788 123 456", "1 order found.");
+  await card.waitFor();
+  await shot(owner, "search");
+  await search("0788 999 999", "No order to deliver matches that");
+  await search("#1", "1 order found.");
+  await card.waitFor();
+  await owner.getByRole("link", { name: "Show all" }).click();
+  await owner.getByText("1 order found.").waitFor({ state: "detached" });
+  step("owner finds the order by customer mobile and by number");
   await owner.getByRole("link", { name: /Aline Mukamana/ }).click();
   await owner.getByLabel("Rider").selectOption({ label: "Eric" });
   await tap(owner, "Give to rider");
