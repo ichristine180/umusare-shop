@@ -11,11 +11,12 @@ export default async function ToDeliver({ searchParams }: { searchParams: Promis
   const { shop } = await requireOwner();
   const { q: asked } = await searchParams;
   const q = typeof asked === "string" ? asked.trim() : "";
-  const all = await openOrders(shop.id, ["paid", "on_the_way", "delivered"]);
-  const open = all.filter((o) => o.status !== "delivered");
+  const all = await openOrders(shop.id, ["pending_payment", "paid", "on_the_way", "delivered"]);
+  const open = all.filter((o) => o.status === "paid" || o.status === "on_the_way");
   const shown = q ? all.filter((o) => matchesOrder(o, q)) : all;
-  const late = shown.filter((o) => o.status !== "delivered" && isLate(o, shop));
+  const late = shown.filter((o) => isLate(o, shop));
   const rest = shown.filter((o) => o.status !== "delivered" && !late.includes(o));
+  const unpaid = rest.filter((o) => o.status === "pending_payment").sort((a, b) => Number(!!b.claimed_at) - Number(!!a.claimed_at));
   const unconfirmed = shown.filter((o) => o.status === "delivered");
   const noClothes = open.length === 0 && (await listProducts(shop.id)).length === 0;
   const group = (title: string, orders: Order[], note?: ReactNode) => orders.length > 0 && (
@@ -30,7 +31,7 @@ export default async function ToDeliver({ searchParams }: { searchParams: Promis
       <header className="flex items-start justify-between gap-3">
         <div>
           <p className="text-soft">{shop.name}</p>
-          <h1>{open.length === 0 ? "Nothing to deliver" : open.length === 1 ? "1 order to deliver" : `${open.length} orders to deliver`}</h1>
+          <h1>{open.length === 0 ? (unpaid.length ? "Payments to check" : "Nothing to deliver") : open.length === 1 ? "1 order to deliver" : `${open.length} orders to deliver`}</h1>
         </div>
         <Link href="/dashboard/orders/new" className="btn-main btn-small shrink-0">Add order</Link>
       </header>
@@ -46,17 +47,19 @@ export default async function ToDeliver({ searchParams }: { searchParams: Promis
       )}
       {q && shown.length === 0 && (
         <div className="mt-6"><Empty title="No order to deliver matches that">
-          <p>It may be finished, cancelled or not paid yet.</p>
+          <p>It may be finished or cancelled.</p>
           <Link href={`/dashboard/orders?q=${encodeURIComponent(q)}`} className="btn-line mt-4">Search all orders</Link></Empty></div>
       )}
-      {!q && open.length === 0 && (
+      {!q && open.length === 0 && unpaid.length === 0 && (
         <div className="mt-6">
           {noClothes
             ? <Empty title="Start by adding your clothes"><p>Add a photo, price and sizes. Then share the link on your WhatsApp status.</p>
                 <Link href="/dashboard/products/new" className="btn-main mt-4">Add the first item</Link></Empty>
-            : <Empty title="All paid orders are delivered"><p>New paid orders appear here by themselves.</p></Empty>}
+            : <Empty title="All paid orders are delivered"><p>New orders appear here by themselves.</p></Empty>}
         </div>
       )}
+      {!q && !shop.pay_code && <p className="mt-4 rounded-lg bg-peach p-4">Customers can&apos;t see how to pay you yet. <Link href="/dashboard/settings#pay" className="font-semibold underline">Add your MoMo number and name</Link></p>}
+      {group("Check the payment", unpaid, "Open the order and mark it as paid when the money is in your Mobile Money.")}
       {group("Late", late, `Paid more than ${shop.late_after_hours} hours ago.`)}
       {group("Needs a rider", rest.filter((o) => o.status === "paid" && !o.rider))}
       {group("Given to a rider", rest.filter((o) => o.status === "paid" && o.rider))}

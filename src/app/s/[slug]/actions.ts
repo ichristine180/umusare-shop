@@ -6,6 +6,7 @@ import { rwandaPhone } from "@/lib/format";
 import { guard, text } from "@/lib/guard";
 import { createOrder } from "@/lib/orders";
 import { UserError } from "@/lib/user-error";
+import { sendAlert } from "@/lib/whatsapp";
 
 const Items = z.array(z.object({
   productId: z.string().regex(/^\w{1,40}$/), variantId: z.string().max(40), qty: z.number().int().min(1).max(20),
@@ -27,6 +28,7 @@ export async function placeOrder(slug: string, d: FormData) {
       name, phone, address, note: text(d, "note", 300), items: items.data,
       dest: Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null,
     });
+    await sendAlert(o.id);
     redirect(`/o/${o.id}`);
   });
 }

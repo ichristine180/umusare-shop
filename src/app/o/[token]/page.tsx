@@ -3,17 +3,18 @@ import { notFound } from "next/navigation";
 import { ShareButton } from "@/components/client-bits";
 import { ActionForm, Submit } from "@/components/form";
 import { LiveOrder } from "@/components/live";
-import { Stars, TestModeNote, Thumb } from "@/components/ui";
+import { Stars, Thumb } from "@/components/ui";
 import { getShop } from "@/lib/firebase";
 import { orderNo, rwf, showPhone, waLink, when } from "@/lib/format";
+import { momoDial, showMomo } from "@/lib/momo";
 import { orderById, type Order } from "@/lib/orders";
-import { isTestPayment } from "@/lib/payments";
 import { ClearCart, Countdown, StarPicker } from "./bits";
-import { confirmReceived, pay, review } from "./actions";
+import { confirmReceived, review, sayPaid } from "./actions";
 
 export const metadata = { title: "Your order", robots: { index: false } };
 
 function headline(o: Order) {
+  if (o.status === "pending_payment" && o.claimed_at) return "Checking your payment";
   switch (o.status) {
     case "pending_payment": return "Pay to confirm your order";
     case "expired": return "This order ran out of time";
@@ -31,6 +32,7 @@ export default async function TrackPage({ params }: { params: Promise<{ token: s
   const shop = (await getShop(o.shop_id))!;
   // The hold may be over before the clean-up has run.
   if (o.status === "pending_payment" && o.hold_until < Date.now()) o.status = "expired";
+  const dial = shop.pay_code ? momoDial(shop.pay_code, o.total) : null;
   const ask = waLink(shop.contact_phone, `Hello, I am asking about order ${orderNo(o.number)}.`);
   const steps: [string, number | null][] = [["Paid", o.paid_at], ["On the way", o.on_the_way_at], ["Delivered", o.delivered_at], ["You confirmed", o.received_at]];
   const canReceive = o.status === "on_the_way" || o.status === "delivered";
@@ -38,7 +40,6 @@ export default async function TrackPage({ params }: { params: Promise<{ token: s
 
   return (
     <div className="flex min-h-dvh flex-col">
-      {isTestPayment() && <TestModeNote />}
       <header className="bg-ink text-white">
         <div className="mx-auto max-w-xl px-4 pt-3 pb-6">
           <Link href={`/s/${shop.id}`} className="inline-flex min-h-11 items-center font-semibold text-mist">{shop.name}</Link>
@@ -47,16 +48,28 @@ export default async function TrackPage({ params }: { params: Promise<{ token: s
         </div>
       </header>
       <main className="mx-auto w-full max-w-xl flex-1 space-y-7 px-4 py-6">
-        {o.status !== "pending_payment" && o.status !== "expired" && <ClearCart shop={shop.id} orderId={o.id} />}
+        {(o.claimed_at || (o.status !== "pending_payment" && o.status !== "expired")) && <ClearCart shop={shop.id} orderId={o.id} />}
 
         {o.status === "pending_payment" && (
-          <section>
-            <p>We are keeping your clothes for you. <Countdown until={o.hold_until} /></p>
-            <ActionForm action={pay.bind(null, o.id)} className="mt-4"><Submit busy="Paying…">{isTestPayment() ? `Pretend to pay ${rwf(o.total)}` : `Pay ${rwf(o.total)}`}</Submit></ActionForm>
-            <p className="hint">{isTestPayment() ? "Mobile Money will be connected here later." : `We send a payment request to ${showPhone(o.customer_phone)}.`}</p>
+          <section className="space-y-4">
+            {o.claimed_at
+              ? <div className="rounded-lg bg-good-soft p-4"><h2>Thank you</h2><p className="mt-1">{shop.name} is checking your payment. This page changes by itself when it is confirmed.</p></div>
+              : <p>We are keeping your clothes for you. <Countdown until={o.hold_until} /></p>}
+            {!o.claimed_at && (shop.pay_code ? (
+              <>
+                <div className="rounded-lg border border-line p-4">
+                  <p>Send <b>{rwf(o.total)}</b> with Mobile Money to</p>
+                  <p className="mt-1 text-3xl font-bold select-all">{showMomo(shop.pay_code)}</p>
+                  <p className="text-soft">Name: <b className="text-ink">{shop.pay_name}</b></p>
+                  {dial && <><a className="btn-main mt-4 w-full" href={`tel:${dial.replace("#", "%23")}`}>Pay with MTN MoMo</a>
+                    <p className="hint">Or dial <span className="font-medium text-ink select-all">{dial}</span></p></>}
+                </div>
+                <ActionForm action={sayPaid.bind(null, o.id)} confirm={`Did you send ${rwf(o.total)}?`}><Submit className={dial ? "btn-line w-full" : "btn-main w-full"}>I have paid</Submit></ActionForm>
+              </>
+            ) : <p>Ask {shop.name} on WhatsApp how to pay {rwf(o.total)}. They confirm your order when the money arrives.</p>)}
           </section>
         )}
-        {o.status === "expired" && <section><p>The clothes went back on sale because we did not get the payment in 15 minutes.</p>
+        {o.status === "expired" && <section><p>The clothes went back on sale because we did not get the payment in time. If you already paid, tell the shop on WhatsApp.</p>
           <Link href={`/s/${shop.id}/cart`} className="btn-main mt-4 w-full">Order again</Link></section>}
         {o.status === "cancelled" && <p>{o.paid_at ? "You paid for this order. Contact the shop about your money." : "You have not been charged."}</p>}
 

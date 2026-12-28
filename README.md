@@ -38,23 +38,23 @@ The app runs on Firebase App Hosting in the project `abatozadb`. The database an
 
 ## WhatsApp alerts
 
-The owner gets a message for every paid order. Alerts are saved with the order and retried if they fail.
+Optional. The owner can also get a WhatsApp message for every new order. Alerts are saved with the order and retried if they fail.
 
 1. In [Meta for Developers](https://developers.facebook.com), create an app with WhatsApp. The sender must be a different number from the one that receives the alerts. Meta's free test number works for a trial.
-2. Create a message template named `new_paid_order`, category **Utility**, language **English**, with this body:
+2. Create a message template named `new_order`, category **Utility**, language **English**, with this body:
 
-   > New paid order {{1}} is ready to deliver. Items: {{2}}. Total: {{3}}. Customer: {{4}}, {{5}}. Deliver to: {{6}}. Open your list to give it to a rider.
+   > New order {{1}}. Items: {{2}}. Total: {{3}}. Customer: {{4}}, {{5}}. Deliver to: {{6}}. Check the payment in the app.
 
 3. Fill in `WHATSAPP_TOKEN` (use a permanent system user token) and `WHATSAPP_PHONE_NUMBER_ID`.
 4. In the app, open **More** and tap **Send a test alert**.
 
 ## Payments
 
-Payments are pretend for now: `PAYMENT_PROVIDER=mock` lets anyone mark their own order as paid, so do not take real orders with it. `src/lib/payments.ts` explains where the Paypack service connects.
+Customers pay the shop directly with Mobile Money. The order page shows the owner's MoMo number and name from **More**, and the owner taps **Mark as paid** when the money arrives. A customer can say "I have paid", which only asks the owner to check. Automatic payments with Paypack are kept on the branch `claude/paypack-payments`.
 
 ## Good to know
 
-- Clothes are held for 15 minutes while the customer pays, then go back on sale.
+- Clothes are held for 2 hours while the customer pays, then go back on sale. Once the customer says they paid, they are held for 48 hours so the owner can check.
 - A web page cannot read the location while the phone is locked or another app is in front. Sharing pauses and continues when the rider returns to the page. Tracking without gaps needs a phone app.
 - The rider's position is erased when the delivery ends.
 - Only the server can read the database. `firestore.rules` refuses everyone else.

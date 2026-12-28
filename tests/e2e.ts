@@ -141,6 +141,18 @@ async function main() {
   await owner.getByText("Eric was added.").waitFor();
   await owner.goto(`${URL_}/dashboard`);
 
+  await owner.getByText("Customers can't see how to pay you yet.").waitFor();
+  await owner.getByRole("link", { name: "Add your MoMo number and name" }).click();
+  await owner.getByLabel("MoMo number customers pay to").fill("0788 000 111");
+  await tap(owner, "Save");
+  await owner.getByText("Enter the name customers see").waitFor();
+  await owner.getByLabel("Name on that MoMo number").fill("Test Owner");
+  await tap(owner, "Save");
+  await owner.getByText("Saved.").waitFor();
+  await shot(owner, "settings");
+  await owner.goto(`${URL_}/dashboard`);
+  step("owner sets the MoMo number");
+
   // Customer
   const customer = await newPhone("customer", { geolocation: { latitude: -1.9355, longitude: 30.1121 }, permissions: ["geolocation"] });
   await customer.goto(`${URL_}/s/${id}`);
@@ -161,14 +173,20 @@ async function main() {
   await tap(customer, "Continue to payment");
   await customer.waitForURL("**/o/**");
   await shot(customer, "pay");
-  await tap(customer, /Pretend to pay 19,500 RWF/);
-  await customer.getByRole("heading", { name: /preparing your order/ }).waitFor();
-  await customer.getByText("Basket").waitFor({ state: "detached" }).catch(() => {});
-  step("customer orders with a size, a place and a pretend payment");
+  await customer.getByText("0788 000 111", { exact: true }).waitFor();
+  await customer.getByText("Test Owner").waitFor();
+  assert.equal(await customer.getByRole("link", { name: "Pay with MTN MoMo" }).getAttribute("href"), "tel:*182*1*1*0788000111*19500%23");
+  await tap(customer, "I have paid");
+  await tap(customer, "Yes, continue");
+  await customer.getByRole("heading", { name: "Checking your payment" }).waitFor();
+  await shot(customer, "checking");
+  step("customer orders, sees how to pay, and says they paid");
 
   // The owner's screen updates by itself.
   await owner.getByText("Aline Mukamana").waitFor({ timeout: 25_000 });
-  await owner.getByRole("heading", { name: "1 order to deliver" }).waitFor();
+  await owner.getByRole("heading", { name: /Check the payment/ }).waitFor();
+  await owner.getByText(/Says they paid/).waitFor();
+  await shot(owner, "check-payment");
   step("order appears on the owner's open screen by itself");
   const card = owner.getByRole("link", { name: /Aline Mukamana/ });
   const search = async (q: string, found: string) => {
@@ -188,6 +206,11 @@ async function main() {
   await owner.getByText("1 order found.").waitFor({ state: "detached" });
   step("owner finds the order by customer mobile and by number");
   await owner.getByRole("link", { name: /Aline Mukamana/ }).click();
+  await shot(owner, "mark-paid");
+  await tap(owner, "Mark as paid");
+  await tap(owner, "Yes, continue");
+  await customer.getByRole("heading", { name: /preparing your order/ }).waitFor({ timeout: 25_000 });
+  step("owner marks it as paid, the customer's page changes by itself");
   await owner.getByLabel("Rider").selectOption({ label: "Eric" });
   await tap(owner, "Give to rider");
   const send = owner.getByRole("link", { name: "Send link" });

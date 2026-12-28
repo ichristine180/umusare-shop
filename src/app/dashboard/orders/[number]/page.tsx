@@ -24,7 +24,7 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
   const customerText = `Hello ${o.customer_name}, this is ${shop.name}. Follow your order ${orderNo(o.number)} here, and confirm when you receive it: ${trackUrl}`;
 
   const steps: [string, number | null][] = [
-    ["Ordered", o.created_at], ["Paid", o.paid_at], ["On the way", o.on_the_way_at], ["Delivered", o.delivered_at],
+    ["Ordered", o.created_at], ["Customer says paid", o.claimed_at ?? null], ["Paid", o.paid_at], ["On the way", o.on_the_way_at], ["Delivered", o.delivered_at],
     ["Customer confirmed", o.received_at], ["Cancelled", o.cancelled_at],
   ];
 
@@ -35,7 +35,7 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
         <div className="flex items-start justify-between gap-3"><h1>Order {orderNo(o.number)}</h1><StatusTag status={o.status} /></div>
         {isLate(o, shop) && <p className="mt-1 font-semibold text-alert">Late. Paid {ago(o.paid_at!)}.</p>}
         {o.stock_problem && open && (
-          <p className="mt-2 rounded-md bg-alert-soft px-4 py-3 text-alert">This was paid after the 15 minutes ran out, and the item had already sold. Call the customer to offer another one or send the money back.</p>
+          <p className="mt-2 rounded-md bg-alert-soft px-4 py-3 text-alert">This was paid after the time to pay ran out, and the item had already sold. Call the customer to offer another one or send the money back.</p>
         )}
       </div>
 
@@ -55,9 +55,13 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
       <LiveOrder key={o.status} id={o.id} status={o.status} dest={o.dest} />
 
       {o.status === "pending_payment" || o.status === "expired" ? (
-        <ActionForm action={setPaid.bind(null, o.number)} confirm={`Did you receive ${rwf(o.total)} for this order?`}>
-          <Submit>I received the money</Submit>
-        </ActionForm>
+        <section className="rounded-lg border border-line p-4">
+          <h2>{rwf(o.total)} to receive</h2>
+          <p className="mt-1 mb-3">{o.claimed_at ? `The customer says they paid, ${ago(o.claimed_at)}. ` : ""}Look for it in your Mobile Money first.</p>
+          <ActionForm action={setPaid.bind(null, o.number)} confirm={`Did you receive ${rwf(o.total)} for this order?`}>
+            <Submit>Mark as paid</Submit>
+          </ActionForm>
+        </section>
       ) : null}
 
       {open && (
@@ -117,8 +121,8 @@ export default async function OrderPage({ params }: { params: Promise<{ number: 
         <h2>History</h2>
         <ul className="mt-1">{steps.filter(([, t]) => t).map(([l, t]) => <li key={l} className="flex justify-between py-1"><span>{l}</span><span className="text-soft">{when(t!)}</span></li>)}</ul>
         {o.payment_ref && <p className="text-soft">Payment: {o.payment_ref}</p>}
-        {alert && <p className={alert.status === "failed" ? "text-alert" : "text-soft"}>
-          WhatsApp alert: {{ sent: "sent", pending: "trying to send", failed: `failed (${alert.error})`, not_connected: "not sent, WhatsApp is not connected yet" }[alert.status]}</p>}
+        {alert && alert.status !== "not_connected" && <p className={alert.status === "failed" ? "text-alert" : "text-soft"}>
+          WhatsApp alert: {{ sent: "sent", pending: "trying to send", failed: `failed (${alert.error})` }[alert.status]}</p>}
       </section>
 
       {(open || o.status === "pending_payment") && (

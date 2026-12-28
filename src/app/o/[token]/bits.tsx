@@ -30,6 +30,7 @@ export function Countdown({ until }: { until: number }) {
   }, [until, router]);
   if (left == null) return null;
   const s = Math.ceil(left / 1000);
+  if (s >= 3600) return <strong>{Math.floor(s / 3600)} h {Math.floor((s % 3600) / 60)} min left to pay.</strong>;
   return <strong className="tabular-nums">{Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")} left to pay.</strong>;
 }
 

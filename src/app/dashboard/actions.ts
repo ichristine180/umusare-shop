@@ -10,6 +10,7 @@ import { guard, text, wholeNumber } from "@/lib/guard";
 import {
   assignRider, cancelOrder, createOrder, markDelivered, markPaid, orderByNumber, setReviewHidden as saveReviewHidden, startTrip,
 } from "@/lib/orders";
+import { momoCode } from "@/lib/momo";
 import { getProduct, productsOf, saveProduct } from "@/lib/products";
 import { getRider, ridersOf } from "@/lib/riders";
 import { newToken } from "@/lib/token";
@@ -55,7 +56,6 @@ export async function setPaid(number: number) {
   return guard(async () => {
     const { o } = await ownOrder(number);
     await markPaid(o.id, { ref: "Confirmed by owner", amount: o.total });
-    await sendAlert(o.id);
     refresh();
   });
 }
@@ -151,7 +151,11 @@ export async function setReviewHidden(number: number, hidden: boolean) {
 export async function saveSettings(d: FormData) {
   return guard(async () => {
     const { shop } = await requireOwner();
+    const typed = text(d, "pay_code", 30), pay_code = typed && momoCode(typed), pay_name = text(d, "pay_name", 60);
+    if (pay_code === null) throw new UserError("Enter a MoMo number like 078 123 4567, or a MoMoPay code.");
+    if (pay_code && !pay_name) throw new UserError("Enter the name customers see when they pay you.");
     await shopRef(shop.id).update({
+      pay_code, pay_name,
       name: required(d, "name", "Enter the shop's name.", 60),
       notify_phone: phoneOf(d, "notify_phone"), contact_phone: phoneOf(d, "contact_phone"),
       delivery_fee: wholeNumber(d, "delivery_fee", "Delivery fee", 0, 1_000_000),

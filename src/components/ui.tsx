@@ -23,7 +23,3 @@ export function Stars({ rating }: { rating: number }) {
     </span>
   );
 }
-
-export function TestModeNote() {
-  return <p className="bg-peach px-4 py-2 text-center text-sm font-medium text-ink">Test version. No real money is taken.</p>;
-}
