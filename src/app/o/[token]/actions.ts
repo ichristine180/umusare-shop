@@ -1,10 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { orderNo, rwf } from "@/lib/format";
 import { guard, text } from "@/lib/guard";
-import { addReview, markPaid, markReceived, orderById } from "@/lib/orders";
-import { isTestPayment, paymentProvider } from "@/lib/payments";
+import { addReview, claimPaid, markReceived, orderById } from "@/lib/orders";
+import { addPhone, notify, removePhone } from "@/lib/push";
 import { UserError } from "@/lib/user-error";
-import { sendAlert } from "@/lib/whatsapp";
 
 async function load(id: string) {
   const o = await orderById(id);
@@ -12,16 +12,24 @@ async function load(id: string) {
   return o;
 }
 
-export async function pay(id: string) {
+/** Tells the owner to check. It does not mark the order as paid. */
+export async function sayPaid(id: string) {
   return guard(async () => {
-    const o = await load(id);
-    if (o.status !== "pending_payment" || o.hold_until < Date.now()) throw new UserError("This order ran out of time. Please order again.");
-    const { ref } = await paymentProvider().requestPayment(o, o.customer_phone);
-    if (!isTestPayment()) return { ok: "Check your phone and enter your PIN." };
-    await markPaid(o.id, { ref, amount: o.total });
-    await sendAlert(o.id);
+    const before = await load(id), o = await claimPaid(id);
+    if (!before.claimed_at && o.claimed_at) await notify(`shop:${o.shop_id}`, {
+      title: `${o.customer_name} says they paid ${rwf(o.total)}`, body: `Check your Mobile Money, then mark order ${orderNo(o.number)} as paid.`,
+      url: `/dashboard/orders/${o.number}`, tag: `order-${o.id}`,
+    });
     revalidatePath(`/o/${id}`);
   });
+}
+export async function addCustomerPhone(id: string, subscription: unknown) {
+  return guard(async () => {
+    if (!(await addPhone(`order:${(await load(id)).id}`, subscription))) throw new UserError("This browser's notifications don't work here.");
+  });
+}
+export async function removeCustomerPhone(id: string, endpoint: string) {
+  await removePhone(`order:${id}`, String(endpoint));
 }
 export async function confirmReceived(id: string) {
   return guard(async () => { await markReceived((await load(id)).id); revalidatePath(`/o/${id}`); });

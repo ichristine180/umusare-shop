@@ -4,7 +4,7 @@ import type { Media } from "./media";
 import { productsOf, type ProductDoc } from "./products";
 import { newToken } from "./token";
 import { UserError } from "./user-error";
-import { paidOrderParams, queueAlert, sendDueAlerts } from "./whatsapp";
+import { orderParams, queueAlert, sendDueAlerts, whatsappConnected } from "./whatsapp";
 
 export type Status =
   | "pending_payment" | "paid" | "on_the_way" | "delivered" | "received" | "cancelled" | "expired";
@@ -24,6 +24,8 @@ export type NewOrderDoc = {
   rider: Rider | null; rider_token: string | null;
   position: { lat: number; lng: number; accuracy: number; at: number } | null;
   review: Review | null;
+  /** When the customer said they paid. Only the owner can confirm it. */
+  claimed_at?: number | null;
   hold_until: number; created_at: number; paid_at: number | null; on_the_way_at: number | null;
   delivered_at: number | null; received_at: number | null; cancelled_at: number | null;
 };
@@ -35,8 +37,8 @@ export const STATUS_LABEL: Record<Status, string> = {
   delivered: "Delivered", received: "Received", cancelled: "Cancelled", expired: "Not paid in time",
 };
 
-/** Clothes are held this long while the customer pays. */
-export const HOLD_MINUTES = 15;
+/** Clothes are held this long while the customer pays, and longer once they say they did, so the owner can check. */
+const HOLD_HOURS = 2, CHECK_HOURS = 48;
 
 const orders = () => db().collection("orders");
 const isToken = (t: string) => /^[\w-]{16,40}$/.test(t);
@@ -73,7 +75,7 @@ export async function ordersByPhone(shopId: string, phone: string) {
   return s.docs.map((d) => ({ ...(d.data() as NewOrderDoc), id: d.id })).sort((a, b) => b.created_at - a.created_at);
 }
 export async function countOpen(shopId: string) {
-  const c = await orders().where("shop_id", "==", shopId).where("status", "in", ["paid", "on_the_way"]).count().get();
+  const c = await orders().where("shop_id", "==", shopId).where("status", "in", ["pending_payment", "paid", "on_the_way"]).count().get();
   return c.data().count;
 }
 
@@ -130,7 +132,7 @@ export async function createOrder(shop: Shop, input: NewOrder): Promise<Order> {
   if (source === "web") {
     const c = await orders().where("shop_id", "==", shop.id).where("customer_phone", "==", input.phone)
       .where("status", "==", "pending_payment").count().get();
-    if (c.data().count >= 3) throw new UserError("You already have 3 unpaid orders. Pay for one of them first, or wait 15 minutes.");
+    if (c.data().count >= 3) throw new UserError("You already have 3 unpaid orders. Pay for one of them first, or wait 2 hours.");
   }
   const wanted = new Map<string, { product_id: string; variant_id: string; qty: number }>();
   for (const i of input.items) {
@@ -161,19 +163,21 @@ export async function createOrder(shop: Shop, input: NewOrder): Promise<Order> {
       customer_name: input.name, customer_phone: input.phone, address: input.address, note: input.note ?? "",
       dest: input.dest ?? null, items, subtotal, delivery_fee, total: subtotal + delivery_fee,
       payment_ref: null, stock_problem: false, rider: null, rider_token: null, position: null, review: null,
-      hold_until: now + HOLD_MINUTES * 60_000, created_at: now,
+      claimed_at: null, hold_until: now + HOLD_HOURS * 3600_000, created_at: now,
       paid_at: null, on_the_way_at: null, delivered_at: null, received_at: null, cancelled_at: null,
     };
     const ref = orders().doc(newToken());
     moveStock(tx, loaded, items, -1);
     tx.update(shopRef(shop.id), { last_order_number: number, version: FieldValue.increment(1) });
     tx.set(ref, doc);
+    // The owner types manual orders in, so there is nothing to tell them.
+    if (source === "web" && whatsappConnected()) queueAlert(tx, ref.id, shop.id, fresh.notify_phone, orderParams(doc));
     return { ...doc, id: ref.id };
   });
 }
 
 /**
- * Records a payment and queues the owner's WhatsApp alert. Safe to call twice for one payment.
+ * Records a payment. Safe to call twice for one payment.
  * If the money arrives after the hold ran out, the order still counts as paid: we take the stock
  * again, and flag the order when someone else already bought the piece.
  */
@@ -181,18 +185,22 @@ export function markPaid(orderId: string, payment: { ref: string; amount: number
   return change(orderId, async (o, tx) => {
     if (o.paid_at) return null;
     if (payment.amount < o.total) throw new Error(`Order ${orderId}: got ${payment.amount}, expected ${o.total}`);
-    const shop = (await tx.get(shopRef(o.shop_id))).data() as Shop;
     let stock_problem = false;
     if (o.status !== "pending_payment") {
       const loaded = await loadProducts(tx, o.shop_id, o.items.map((i) => i.product_id));
       if (o.items.every((i) => (variantOf(loaded, i)?.qty ?? 0) >= i.qty)) moveStock(tx, loaded, o.items, -1);
       else stock_problem = true;
     }
-    // The owner types manual orders in, so there is nothing to tell them.
-    if (o.source === "web") queueAlert(tx, o.id, o.shop_id, shop.notify_phone, paidOrderParams(o));
     return { status: "paid", paid_at: Date.now(), payment_ref: payment.ref, stock_problem, cancelled_at: null };
   });
 }
+
+/** The customer says they paid. The order stays unpaid until the owner confirms it. */
+export const claimPaid = (orderId: string) => change(orderId, (o) => {
+  if (o.claimed_at || o.paid_at) return null;
+  if (o.status !== "pending_payment") throw new UserError("This order is closed. If you paid, tell the shop on WhatsApp.");
+  return { claimed_at: Date.now(), hold_until: Date.now() + CHECK_HOURS * 3600_000 };
+});
 
 /** Puts clothes back on sale when nobody paid in time. */
 export async function expireUnpaid(now = Date.now()) {

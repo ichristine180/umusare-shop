@@ -20,3 +20,18 @@ self.addEventListener("fetch", (e) => {
     }));
   }
 });
+self.addEventListener("push", (e) => {
+  const m = e.data?.json() ?? {};
+  e.waitUntil(self.registration.showNotification(m.title || "Umusare", {
+    body: m.body, tag: m.tag, renotify: Boolean(m.tag), icon: "/icon-192.png", data: { url: m.url || "/" },
+  }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data.url, location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: "window" }).then(async (open) => {
+    const same = open.find((c) => c.url === url);
+    if (same) return same.focus();
+    return self.clients.openWindow(url);
+  }));
+});

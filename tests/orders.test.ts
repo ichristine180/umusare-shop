@@ -3,11 +3,11 @@ import { before, test } from "node:test";
 import { db, getShop, shopRef, type Shop } from "../src/lib/firebase";
 import { matchesOrder, rwandaPhone } from "../src/lib/format";
 import {
-  addReview, assignRider, cancelOrder, createOrder, expireUnpaid, isLate, markDelivered, markPaid, markReceived,
+  addReview, assignRider, cancelOrder, claimPaid, createOrder, expireUnpaid, isLate, markDelivered, markPaid, markReceived,
   orderById, orderByRiderToken, saveRiderPosition, setReviewHidden, startTrip,
 } from "../src/lib/orders";
 import { getProduct, saveProduct } from "../src/lib/products";
-import { alertFor } from "../src/lib/whatsapp";
+import { momoCode, momoDial } from "../src/lib/momo";
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("Run with npm test, which starts the emulator.");
 
@@ -44,12 +44,11 @@ test("totals come from the server and numbers go up", async () => {
   assert.equal(await stock(p.id), 2);
 });
 
-test("a repeated payment message changes nothing and queues one alert", async () => {
+test("a repeated payment changes nothing", async () => {
   const { p, o } = await paid();
   const again = await markPaid(o.id, { ref: "y", amount: o.total });
   assert.equal(again.payment_ref, "x");
   assert.equal(await stock(p.id), 4);
-  assert.equal((await alertFor(o.id))!.params[0], `#${String(o.number).padStart(3, "0")}`);
 });
 
 test("too little money does not mark an order paid", async () => {
@@ -60,14 +59,14 @@ test("too little money does not mark an order paid", async () => {
 
 test("unpaid clothes go back on sale once", async () => {
   const p = await product(1), o = await order(p);
-  await Promise.all([expireUnpaid(Date.now() + HOUR), expireUnpaid(Date.now() + HOUR)]);
+  await Promise.all([expireUnpaid(Date.now() + 3 * HOUR), expireUnpaid(Date.now() + 3 * HOUR)]);
   assert.equal((await orderById(o.id))!.status, "expired");
   assert.equal(await stock(p.id), 1);
 });
 
 test("late money keeps the order, and flags it when the piece is gone", async () => {
   const p = await product(1), first = await order(p);
-  await expireUnpaid(Date.now() + HOUR);
+  await expireUnpaid(Date.now() + 3 * HOUR);
   await order(p);
   const late = await markPaid(first.id, { ref: "x", amount: first.total });
   assert.equal(late.status, "paid");
@@ -143,4 +142,27 @@ test("search finds an order by number or customer mobile", () => {
   for (const q of ["12", "012", "#12", " #012 ", "0788123456", "0788 123 456", "788123456", "+250 788 123 456", "00250788123456", "3456", "0788"])
     assert.ok(matchesOrder(o, q), q);
   for (const q of ["", "1", "#1", "123", "#0788", "0788123457", "Aline", "12a"]) assert.ok(!matchesOrder(o, q), q);
+});
+
+test("saying it is paid keeps the clothes but does not mark the order paid", async () => {
+  await shopRef(shop.id).set({ ...shop });
+  const p = await product(3), o = await order(p);
+  const said = await claimPaid(o.id);
+  assert.equal(said.status, "pending_payment"); assert.equal(said.paid_at, null);
+  await expireUnpaid(Date.now() + 3 * HOUR);
+  assert.equal((await orderById(o.id))!.status, "pending_payment");
+  await expireUnpaid(Date.now() + 49 * HOUR);
+  assert.equal((await orderById(o.id))!.status, "expired");
+  assert.equal(await stock(p.id), 3);
+  const late = await order(p);
+  await expireUnpaid(Date.now() + 3 * HOUR);
+  await assert.rejects(claimPaid(late.id), /closed/);
+  await db().recursiveDelete(shopRef(shop.id));
+});
+
+test("MoMo numbers and codes", () => {
+  assert.equal(momoCode("078 123 4567"), "250781234567"); assert.equal(momoCode("12 34 56"), "123456"); assert.equal(momoCode("abc"), null);
+  assert.equal(momoDial("250781234567", 22000), "*182*1*1*0781234567*22000#");
+  assert.equal(momoDial("123456", 500), "*182*8*1*123456*500#");
+  assert.equal(momoDial("250731234567", 500), null);
 });

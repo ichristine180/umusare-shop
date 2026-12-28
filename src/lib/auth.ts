@@ -2,8 +2,11 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { adminAuth, getShop, type Shop } from "./firebase";
+import { removePhoneById } from "./push";
 
 const COOKIE = "session";
+/** Which saved phone this is, so logging out also stops its notifications. */
+export const PUSH_COOKIE = "phone";
 const DAY = 86400_000;
 const LIFETIME = 14 * DAY; // the longest Firebase allows; renewSession() extends it while the app is in use
 
@@ -57,7 +60,10 @@ export async function renewSession() {
 }
 
 export async function signOut() {
-  (await cookies()).delete(COOKIE);
+  const jar = await cookies(), phone = jar.get(PUSH_COOKIE)?.value;
+  if (phone && /^[0-9a-f]{64}$/.test(phone)) await removePhoneById(phone);
+  jar.delete(PUSH_COOKIE);
+  jar.delete(COOKIE);
 }
 
 export type Owner = { userId: string; phone: string; shop: Shop };

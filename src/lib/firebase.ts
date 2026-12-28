@@ -25,6 +25,8 @@ export type Shop = {
   id: string; name: string; notify_phone: string; contact_phone: string;
   delivery_fee: number; late_after_hours: number;
   last_order_number: number; rating_sum: number; rating_count: number;
+  /** MoMoPay code or phone number that customers pay to, and the name they see there. */
+  pay_code?: string; pay_name?: string;
   /** Goes up on every order change, so an open dashboard knows when to refresh. */
   version: number;
 };

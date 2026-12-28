@@ -10,7 +10,7 @@ export const whatsappConnected = () =>
 const clean = (s: string, max = 300) => s.replace(/\s+/g, " ").trim().slice(0, max) || "-";
 
 /** Values for the template described in the README, in order. */
-export function paidOrderParams(o: Order | NewOrderDoc) {
+export function orderParams(o: Order | NewOrderDoc) {
   return [
     orderNo(o.number), o.items.map(itemLabel).join("; "), rwf(o.total),
     o.customer_name, showPhone(o.customer_phone), o.address,
@@ -24,7 +24,7 @@ export type Alert = {
 const alerts = () => db().collection("alerts");
 export const alertFor = async (orderId: string) => (await alerts().doc(orderId).get()).data() as Alert | undefined;
 
-/** Saved together with the payment, so an alert is never lost if WhatsApp or the server is down. */
+/** Saved together with the order, so an alert is never lost if WhatsApp or the server is down. */
 export function queueAlert(tx: Transaction | null, id: string, shopId: string, to: string, params: string[]) {
   const alert: Alert = {
     shop_id: shopId, to, params, attempts: 0, next_at: Date.now(), error: null,
@@ -69,7 +69,7 @@ async function send(to: string, params: string[]): Promise<string | null> {
     body: JSON.stringify({
       messaging_product: "whatsapp", recipient_type: "individual", to, type: "template",
       template: {
-        name: process.env.WHATSAPP_TEMPLATE || "new_paid_order",
+        name: process.env.WHATSAPP_TEMPLATE || "new_order",
         language: { code: process.env.WHATSAPP_TEMPLATE_LANG || "en" },
         components: [{ type: "body", parameters: params.map((text) => ({ type: "text", text })) }],
       },

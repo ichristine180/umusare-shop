@@ -1,9 +1,12 @@
 /**
  * Plays the whole story on three phones: owner, customer and rider.
- * Needs the emulators, a production build and the app running at E2E_URL. Cloudinary and map tiles are faked.
+ * Needs the emulators, a production build and the app running at E2E_URL with NODE_EXTRA_CA_CERTS set to PUSH_CERT,
+ * a self-signed certificate for localhost, with its key in PUSH_KEY. Cloudinary and map tiles are faked.
  */
 import assert from "node:assert/strict";
+import { createECDH, randomBytes } from "node:crypto";
 import fs from "node:fs";
+import https from "node:https";
 import { chromium, devices, type Page } from "playwright-core";
 import { createOwner } from "../scripts/create-owner";
 import { saveProduct } from "../src/lib/products";
@@ -42,8 +45,19 @@ async function main() {
   };
   const tap = (p: Page, name: string | RegExp) => p.getByRole("button", { name, exact: typeof name === "string" }).click();
 
+  // Browsers' push services cannot be reached here, so a small local one receives what the server sends.
+  const pushed: string[] = [];
+  const service = https.createServer({ key: fs.readFileSync(process.env.PUSH_KEY!), cert: fs.readFileSync(process.env.PUSH_CERT!) }, (q, s) => { pushed.push(`${q.url!.slice(1)} ${q.method}`); q.resume(); s.writeHead(201).end(); });
+  await new Promise<void>((r) => service.listen(0, r));
+  const endpoint = `https://localhost:${(service.address() as { port: number }).port}/`;
+  const fakePush = (p: Page, who: string) => {
+    const ecdh = createECDH("prime256v1"); ecdh.generateKeys();
+    const sub = { endpoint: endpoint + who, keys: { p256dh: ecdh.getPublicKey("base64url"), auth: randomBytes(16).toString("base64url") } };
+    return p.evaluate(`{ const s = { endpoint: ${JSON.stringify(sub.endpoint)}, toJSON: () => (${JSON.stringify(sub)}) }; PushManager.prototype.getSubscription = async () => s; Notification.requestPermission = async () => "granted"; }`);
+  };
+
   // Owner
-  const owner = await newPhone("owner");
+  const owner = await newPhone("owner", { permissions: ["notifications"] });
   await owner.goto(`${URL_}/dashboard`);
   await owner.waitForURL("**/login");
   await owner.getByLabel("Phone number").fill(phone);
@@ -141,8 +155,23 @@ async function main() {
   await owner.getByText("Eric was added.").waitFor();
   await owner.goto(`${URL_}/dashboard`);
 
+  await owner.getByText("Customers can't see how to pay you yet.").waitFor();
+  await owner.getByRole("link", { name: "Add your MoMo number and name" }).click();
+  await owner.getByLabel("MoMo number customers pay to").fill("0788 000 111");
+  await tap(owner, "Save");
+  await owner.getByText("Enter the name customers see").waitFor();
+  await owner.getByLabel("Name on that MoMo number").fill("Test Owner");
+  await tap(owner, "Save");
+  await owner.getByText("Saved.").waitFor();
+  await shot(owner, "settings");
+  await owner.goto(`${URL_}/dashboard`);
+  await fakePush(owner, "owner");
+  await tap(owner, "Turn on notifications");
+  await owner.getByRole("button", { name: "Turn on notifications" }).waitFor({ state: "detached" });
+  step("owner sets the MoMo number and turns on notifications");
+
   // Customer
-  const customer = await newPhone("customer", { geolocation: { latitude: -1.9355, longitude: 30.1121 }, permissions: ["geolocation"] });
+  const customer = await newPhone("customer", { geolocation: { latitude: -1.9355, longitude: 30.1121 }, permissions: ["geolocation", "notifications"] });
   await customer.goto(`${URL_}/s/${id}`);
   await customer.getByRole("link", { name: /Wrap dress/ }).click();
   await tap(customer, "Order now");
@@ -161,14 +190,24 @@ async function main() {
   await tap(customer, "Continue to payment");
   await customer.waitForURL("**/o/**");
   await shot(customer, "pay");
-  await tap(customer, /Pretend to pay 19,500 RWF/);
-  await customer.getByRole("heading", { name: /preparing your order/ }).waitFor();
-  await customer.getByText("Basket").waitFor({ state: "detached" }).catch(() => {});
-  step("customer orders with a size, a place and a pretend payment");
+  await customer.getByText("0788 000 111", { exact: true }).waitFor();
+  await customer.getByText("Test Owner").waitFor();
+  assert.equal(await customer.getByRole("link", { name: "Pay with MTN MoMo" }).getAttribute("href"), "tel:*182*1*1*0788000111*19500%23");
+  await fakePush(customer, "customer");
+  await tap(customer, "Turn on notifications");
+  await customer.getByText("We will tell you when it is confirmed.").waitFor();
+  await tap(customer, "I have paid");
+  await tap(customer, "Yes, continue");
+  await customer.getByRole("heading", { name: "Checking your payment" }).waitFor();
+  await shot(customer, "checking");
+  assert.deepEqual(pushed.map((p) => p.split(" ")[0]), ["owner", "owner"], "a new order, then the customer says they paid");
+  step("customer orders, sees how to pay, and says they paid; the owner's phone is told");
 
   // The owner's screen updates by itself.
   await owner.getByText("Aline Mukamana").waitFor({ timeout: 25_000 });
-  await owner.getByRole("heading", { name: "1 order to deliver" }).waitFor();
+  await owner.getByRole("heading", { name: /Check the payment/ }).waitFor();
+  await owner.getByText(/Says they paid/).waitFor();
+  await shot(owner, "check-payment");
   step("order appears on the owner's open screen by itself");
   const card = owner.getByRole("link", { name: /Aline Mukamana/ });
   const search = async (q: string, found: string) => {
@@ -188,6 +227,12 @@ async function main() {
   await owner.getByText("1 order found.").waitFor({ state: "detached" });
   step("owner finds the order by customer mobile and by number");
   await owner.getByRole("link", { name: /Aline Mukamana/ }).click();
+  await shot(owner, "mark-paid");
+  await tap(owner, "Mark as paid");
+  await tap(owner, "Yes, continue");
+  await customer.getByRole("heading", { name: /preparing your order/ }).waitFor({ timeout: 25_000 });
+  assert.equal(pushed.at(-1)!.split(" ")[0], "customer"); assert.equal(pushed.length, 3);
+  step("owner marks it as paid, the customer's phone is told and the page changes by itself");
   await owner.getByLabel("Rider").selectOption({ label: "Eric" });
   await tap(owner, "Give to rider");
   const send = owner.getByRole("link", { name: "Send link" });
@@ -257,6 +302,14 @@ async function main() {
   assert.equal((await customer.request.get(`${URL_}/api/track/abcdefghijklmnopqrstuvwx`)).status(), 404);
   assert.equal((await customer.request.post(`${URL_}/api/ride/${link.split("/").pop()}`, { data: { lat: 1, lng: 1, accuracy: 1 } })).status(), 410);
   step("password change keeps this phone logged in, strangers are refused");
+
+  // The phone shows what the server sends, and opens the right page.
+  const worker = customer.context().serviceWorkers()[0];
+  assert.ok(worker, "the service worker runs");
+  await worker.evaluate(`self.dispatchEvent(new PushEvent("push", { data: JSON.stringify({ title: "Hello", body: "Test", url: "/x", tag: "t" }) }))`);
+  await customer.waitForTimeout(500);
+  assert.deepEqual(await worker.evaluate(`self.registration.getNotifications().then((n) => n.map((x) => [x.title, x.body, x.data.url]))`), [["Hello", "Test", "/x"]]);
+  step("a notification shows on the phone");
 
   // The demo shop, for pictures
   const demo = await customer.goto(`${URL_}/s/demo`);

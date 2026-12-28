@@ -1,16 +1,19 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { loginEmail, renewSession, requireOwner, signIn } from "@/lib/auth";
+import { loginEmail, PUSH_COOKIE, renewSession, requireOwner, signIn } from "@/lib/auth";
 import { isOwnMedia, signUpload } from "@/lib/cloudinary";
 import { adminAuth, shopRef } from "@/lib/firebase";
-import { rwandaPhone } from "@/lib/format";
+import { orderNo, rwandaPhone } from "@/lib/format";
 import { guard, text, wholeNumber } from "@/lib/guard";
 import {
   assignRider, cancelOrder, createOrder, markDelivered, markPaid, orderByNumber, setReviewHidden as saveReviewHidden, startTrip,
 } from "@/lib/orders";
+import { momoCode } from "@/lib/momo";
 import { getProduct, productsOf, saveProduct } from "@/lib/products";
+import { addPhone, notify, removeOtherPhones, removePhone } from "@/lib/push";
 import { getRider, ridersOf } from "@/lib/riders";
 import { newToken } from "@/lib/token";
 import { UserError } from "@/lib/user-error";
@@ -53,9 +56,11 @@ export async function setDelivered(number: number) {
 }
 export async function setPaid(number: number) {
   return guard(async () => {
-    const { o } = await ownOrder(number);
+    const { shop, o } = await ownOrder(number);
     await markPaid(o.id, { ref: "Confirmed by owner", amount: o.total });
-    await sendAlert(o.id);
+    if (!o.paid_at) await notify(`order:${o.id}`, {
+      title: "Your payment is confirmed", body: `${shop.name} is preparing your order ${orderNo(o.number)}.`, url: `/o/${o.id}`, tag: `order-${o.id}`,
+    });
     refresh();
   });
 }
@@ -151,7 +156,11 @@ export async function setReviewHidden(number: number, hidden: boolean) {
 export async function saveSettings(d: FormData) {
   return guard(async () => {
     const { shop } = await requireOwner();
+    const typed = text(d, "pay_code", 30), pay_code = typed && momoCode(typed), pay_name = text(d, "pay_name", 60);
+    if (pay_code === null) throw new UserError("Enter a MoMo number like 078 123 4567, or a MoMoPay code.");
+    if (pay_code && !pay_name) throw new UserError("Enter the name customers see when they pay you.");
     await shopRef(shop.id).update({
+      pay_code, pay_name,
       name: required(d, "name", "Enter the shop's name.", 60),
       notify_phone: phoneOf(d, "notify_phone"), contact_phone: phoneOf(d, "contact_phone"),
       delivery_fee: wholeNumber(d, "delivery_fee", "Delivery fee", 0, 1_000_000),
@@ -161,6 +170,28 @@ export async function saveSettings(d: FormData) {
     return { ok: "Saved." };
   });
 }
+/* Notifications */
+
+export async function addOwnerPhone(subscription: unknown) {
+  return guard(async () => {
+    const { shop } = await requireOwner();
+    const id = await addPhone(`shop:${shop.id}`, subscription);
+    if (!id) throw new UserError("This browser's notifications don't work here.");
+    (await cookies()).set(PUSH_COOKIE, id, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 400 * 86400, secure: (process.env.APP_URL || "").startsWith("https:") });
+  });
+}
+export async function removeOwnerPhone(endpoint: string) {
+  await removePhone(`shop:${(await requireOwner()).shop.id}`, String(endpoint));
+}
+export async function sendTestNotification() {
+  return guard(async () => {
+    const { shop } = await requireOwner();
+    const n = await notify(`shop:${shop.id}`, { title: "Test notification", body: "New orders will look like this.", url: "/dashboard", tag: "test" });
+    if (!n) throw new UserError("No phone received it. Turn notifications on first.");
+    return { ok: `Sent to ${n} ${n === 1 ? "phone" : "phones"}.` };
+  });
+}
+
 export async function sendTestAlert() {
   return guard(async () => {
     const { shop } = await requireOwner();
@@ -175,7 +206,7 @@ export async function sendTestAlert() {
 }
 export async function changePassword(d: FormData) {
   return guard(async () => {
-    const { userId, phone } = await requireOwner();
+    const { userId, phone, shop } = await requireOwner();
     const next = String(d.get("next") ?? "").slice(0, 200);
     if (next.length < 8) throw new UserError("Use at least 8 characters for the new password.");
     const wrong = await signIn(phone, String(d.get("current") ?? "").slice(0, 200));
@@ -183,6 +214,7 @@ export async function changePassword(d: FormData) {
     // This logs out every other phone, so log this one in again.
     await adminAuth().updateUser(userId, { password: next, email: loginEmail(phone) });
     await signIn(phone, next);
+    await removeOtherPhones(`shop:${shop.id}`, (await cookies()).get(PUSH_COOKIE)?.value);
     return { ok: "Password changed." };
   });
 }

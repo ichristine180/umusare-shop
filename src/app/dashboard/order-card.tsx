@@ -23,6 +23,7 @@ export function OrderCard({ o, shop }: { o: Order; shop: Shop }) {
             {late && "Late. "}{o.paid_at ? `Paid ${ago(o.paid_at)}` : `${rwf(o.total)}, ${ago(o.created_at)}`}
           </span>
         </div>
+        {o.claimed_at && o.status === "pending_payment" && <p className="mt-1 text-sm font-semibold text-rust">Says they paid {ago(o.claimed_at)}</p>}
         {o.stock_problem && o.status === "paid" && <p className="mt-1 text-sm font-semibold text-alert">Paid, but out of stock</p>}
       </div>
     </Link>
