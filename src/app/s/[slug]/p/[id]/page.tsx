@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { LinkPreview } from "@/components/link-preview";
 import { Back } from "@/components/ui";
 import { getShop } from "@/lib/firebase";
 import { rwf } from "@/lib/format";
@@ -16,13 +17,10 @@ async function load({ params }: Pick<Props, "params">) {
   return p && !p.hidden ? { shop, p } : null;
 }
 
-/** The title, price and photo that WhatsApp shows when the link is shared. */
+const titleOf = (p: { name: string; price: number }) => `${p.name}, ${rwf(p.price)}`;
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const r = await load(props);
-  if (!r) return {};
-  const image = previewUrl(r.p.media[0]);
-  const title = `${r.p.name}, ${rwf(r.p.price)}`;
-  return { title, openGraph: { title, description: `Order from ${r.shop.name}`, images: image ? [image] : [] } };
+  return r ? { title: titleOf(r.p) } : {};
 }
 
 export default async function ProductPage(props: Props) {
@@ -32,6 +30,7 @@ export default async function ProductPage(props: Props) {
   const { from } = await props.searchParams;
   return (
     <>
+      <LinkPreview title={titleOf(p)} description={`Order from ${shop.name}`} image={previewUrl(p.media[0])} />
       {typeof from === "string" && isPicks(from)
         ? <Back href={`/s/${shop.id}/items/${from}`}>Chosen clothes</Back> : <Back href={`/s/${shop.id}`}>All clothes</Back>}
       <div className="grid gap-6 md:grid-cols-2 md:gap-10">

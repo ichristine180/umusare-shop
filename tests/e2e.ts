@@ -125,6 +125,11 @@ async function main() {
   assert.equal(await guest.getByText("Long skirt").count(), 0);
   assert.match((await guest.locator('meta[property="og:image"]').getAttribute("content"))!, /\/l_umusare-shop:.*fl_layer_apply/);
   assert.equal(await guest.locator('meta[property="og:title"]').getAttribute("content"), "2 items from Test Boutique");
+  // WhatsApp only looks in the head, and App Hosting doesn't tell us who is asking.
+  for (const link of [`${URL_}/s/${id}/items/${codes}`, ...shared.map((x) => x.url)]) for (let i = 0; i < 5; i++) {
+    const page = await (await fetch(link, { headers: { "user-agent": "" } })).text();
+    assert.match(page.split("</head>")[0], /<meta property="og:image"/, `${link} has its photo tag in the head`);
+  }
   await shot(guest, "chosen");
   await guest.getByRole("link", { name: /Linen shirt/ }).click();
   await guest.getByRole("link", { name: "Chosen clothes" }).click();
