@@ -8,7 +8,7 @@ runConfig:
 
 env:
   - variable: APP_URL
-    value: https://shop--abatozadb.europe-west4.hosted.app
+    value: https://shop.umusaree.com
   # The database and logins stay in umusare-shop, whichever project hosts the app.
   - variable: FIREBASE_PROJECT_ID
     value: umusare-shop
