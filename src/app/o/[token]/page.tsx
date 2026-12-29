@@ -60,7 +60,7 @@ export default async function TrackPage({ params }: { params: Promise<{ token: s
                 <div className="rounded-lg border border-line p-4">
                   <p>Send <b>{rwf(o.total)}</b> with Mobile Money to</p>
                   <p className="mt-1 text-3xl font-bold select-all">{showMomo(shop.pay_code)}</p>
-                  <p className="text-soft">Name: <b className="text-ink">{shop.pay_name}</b></p>
+                  {shop.pay_name && <p className="text-soft">Name: <b className="text-ink">{shop.pay_name}</b></p>}
                   {dial && <><a className="btn-main mt-4 w-full" href={`tel:${dial.replace("#", "%23")}`}>Pay with MTN MoMo</a>
                     <p className="hint">Or dial <span className="font-medium text-ink select-all">{dial}</span></p></>}
                 </div>
